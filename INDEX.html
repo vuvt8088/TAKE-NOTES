@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TAKE NOTES — Auto</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { font-weight: 800; letter-spacing: 0.5px; font-size: 1.05rem; }
+    .header-right { display: flex; gap: 8px; align-items: center; }
+    .badge {
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--accent-2); border-color: #166534; }
+    .badge.warn { color: var(--warn); border-color: #854d0e; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button:active { transform: scale(0.98); }
+    button.primary { background: var(--accent); color: #06202c; border-color: transparent; }
+    button.success { background: var(--accent-2); color: #052e16; border-color: transparent; }
+    button.active { outline: 2px solid var(--accent); color: var(--accent); }
+    button.recording { background: var(--danger); color: #fff; border-color: transparent; }
+    button.warn { background: #422006; color: #fcd34d; border-color: #854d0e; }
+
+    main {
+      flex: 1;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .lang-bar button { padding: 6px 10px; font-size: 0.8rem; }
+    textarea, input, select {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 0.82rem; color: var(--muted); }
+    .status-line { font-size: 0.85rem; color: var(--muted); min-height: 20px; }
+    .countdown-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #172554;
+      border: 1px solid #3b82f6;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+    }
+    .countdown-bar.show { display: flex; }
+    .note-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .note-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .tag { background: #172554; color: #93c5fd; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    .remind-tag { background: #422006; color: #fcd34d; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    .hint { font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
+    a { color: var(--accent); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      max-width: 540px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 90dvh;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">TAKE NOTES · AUTO</div>
+    <div class="header-right">
+      <span id="queueBadge" class="badge">Queue: 0</span>
+      <button id="openOptionsBtn">Option</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="row lang-bar">
+        <button data-lang="auto" class="active">Auto</button>
+        <button data-lang="vi-VN">VI</button>
+        <button data-lang="en-US">EN</button>
+        <button data-lang="fr-FR">FR</button>
+        <button data-lang="ja-JP">JA</button>
+        <button data-lang="ko-KR">KO</button>
+        <span class="hint" id="detectedLangHint">Sẵn sàng nghe</span>
+      </div>
+
+      <div class="row">
+        <button id="micBtn" class="primary" style="flex:1;">Nói (tự xử lý & lưu)</button>
+        <button id="autoSaveToggleBtn" class="active">Tự lưu: BẬT</button>
+        <button id="loopToggleBtn">Nối tiếp: TẮT</button>
+        <button id="aiToggleBtn" class="active">AI chỉnh: BẬT</button>
+      </div>
+
+      <div id="countdownBar" class="countdown-bar">
+        <span id="countdownText">Đang chuẩn bị tự lưu...</span>
+        <div class="row">
+          <button id="saveNowBtn" class="success">Lưu ngay</button>
+          <button id="cancelAutoSaveBtn" class="warn">Dừng để sửa</button>
+        </div>
+      </div>
+
+      <label>
+        Nội dung (có thể sửa tay bất cứ lúc nào)
+        <textarea id="noteEditor" placeholder="Bấm Nói và nói xong rồi ngừng — app tự chỉnh câu, phân loại, bắt lịch nhắc và lưu Sheet..."></textarea>
+      </label>
+
+      <div class="meta-grid">
+        <label>
+          Cột C — Phân loại (để trống nếu không rõ)
+          <input id="categoryInput" list="categoryList" placeholder="Tự động theo Sheet..." />
+          <datalist id="categoryList"></datalist>
+        </label>
+        <label>
+          Cột D — Lịch nhắc (9:30 sáng)
+          <input id="reminderInput" type="date" />
+        </label>
+      </div>
+
+      <div class="row">
+        <button id="saveBtn" class="success" style="flex:1;">Lưu Sheet</button>
+        <button id="aiRefineBtn">Chạy AI lại</button>
+        <button id="clearBtn">Xóa</button>
+        <button id="retryQueueBtn" class="warn" style="display:none;">Gửi lại queue</button>
+      </div>
+
+      <div id="statusLine" class="status-line"></div>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between;">
+        <strong>Tra cứu nhanh</strong>
+        <button id="refreshRecentBtn">Tải từ Sheet</button>
+      </div>
+      <div class="meta-grid">
+        <input id="searchInput" placeholder="Tìm từ khóa..." />
+        <select id="filterCategory">
+          <option value="">Tất cả phân loại</option>
+        </select>
+      </div>
+      <div id="recentList"></div>
+    </section>
+  </main>
+
+  <div id="optionModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between;">
+        <strong>Option — Kết nối</strong>
+        <button id="closeOptionsBtn">Đóng</button>
+      </div>
+      <div class="row">
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">
+          <button type="button" class="primary">Lấy Gemini API Key</button>
+        </a>
+        <button type="button" id="toggleKeyVisBtn">Ẩn/Hiện Key</button>
+      </div>
+      <label>
+        Gemini API Key
+        <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+      </label>
+      <label>
+        Google Apps Script Web App URL
+        <input id="sheetUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+      </label>
+      <div class="row">
+        <button id="saveOptionsBtn" class="success">Lưu Option</button>
+        <button id="testConnBtn">Test & Đồng bộ nhóm</button>
+      </div>
+      <div id="optionStatus" class="status-line"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEYS = {
+      geminiKey: 'takenotes_gemini_key_v1',
+      sheetUrl: 'takenotes_sheet_url_v1',
+      categories: 'takenotes_categories_v1',
+      queue: 'takenotes_queue_v1',
+      recent: 'takenotes_recent_v1',
+      aiEnabled: 'takenotes_ai_enabled_v1',
+      autoSave: 'takenotes_autosave_v1',
+      loopMic: 'takenotes_loop_mic_v1',
+      langMode: 'takenotes_lang_mode_v1'
+    };
+
+    let currentLangMode = localStorage.getItem(STORAGE_KEYS.langMode) || 'auto';
+    let aiEnabled = localStorage.getItem(STORAGE_KEYS.aiEnabled) !== 'false';
+    let autoSaveEnabled = localStorage.getItem(STORAGE_KEYS.autoSave) !== 'false';
+    let loopMicEnabled = localStorage.getItem(STORAGE_KEYS.loopMic) === 'true';
+
+    let recognition = null;
+    let isRecording = false;
+    let silenceTimer = null;
+    let countdownTimer = null;
+    let lastSource = 'Text';
+    let isBusy = false;
+
+    const $ = id => document.getElementById(id);
+
+    function setStatus(msg, isErr = false) {
+      const el = $('statusLine');
+      el.textContent = msg;
+      el.style.color = isErr ? '#fca5a5' : '#94a3b8';
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function getQueue() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.queue) || '[]'); }
+      catch { return []; }
+    }
+    function setQueue(arr) {
+      localStorage.setItem(STORAGE_KEYS.queue, JSON.stringify(arr));
+      const badge = $('queueBadge');
+      badge.textContent = `Queue: ${arr.length}`;
+      badge.className = arr.length ? 'badge warn' : 'badge ok';
+      $('retryQueueBtn').style.display = arr.length ? 'inline-block' : 'none';
+    }
+
+    function getCategories() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.categories) || '[]'); }
+      catch { return []; }
+    }
+    function renderCategories(cats) {
+      const unique = Array.from(new Set((cats || []).map(s => String(s).trim()).filter(Boolean)));
+      localStorage.setItem(STORAGE_KEYS.categories, JSON.stringify(unique));
+      $('categoryList').innerHTML = unique.map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
+      const currentFilter = $('filterCategory').value;
+      $('filterCategory').innerHTML =
+        '<option value="">Tất cả phân loại</option>' +
+        unique.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      $('filterCategory').value = currentFilter;
+    }
+
+    function getRecent() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.recent) || '[]'); }
+      catch { return []; }
+    }
+    function renderRecent() {
+      const q = $('searchInput').value.trim().toLowerCase();
+      const cat = $('filterCategory').value;
+      const list = getRecent().filter(item => {
+        const matchCat = !cat || item.category === cat;
+        const matchQ = !q ||
+          (item.content || '').toLowerCase().includes(q) ||
+          (item.category || '').toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      if (!list.length) {
+        $('recentList').innerHTML = '<div class="hint">Chưa có ghi chú khớp bộ lọc.</div>';
+        return;
+      }
+      $('recentList').innerHTML = list.map(item => `
+        <div class="note-item">
+          <div class="note-top">
+            <span>${escapeHtml(item.date || '')}</span>
+            <div>
+              ${item.category ? `<span class="tag">${escapeHtml(item.category)}</span>` : ''}
+              ${item.reminder ? `<span class="remind-tag">Nhắc 9:30: ${escapeHtml(item.reminder)}</span>` : ''}
+            </div>
+          </div>
+          <div>${escapeHtml(item.content || '')}</div>
+        </div>
+      `).join('');
+    }
+
+    function syncTogglesUI() {
+      $('aiToggleBtn').textContent = `AI chỉnh: ${aiEnabled ? 'BẬT' : 'TẮT'}`;
+      $('aiToggleBtn').classList.toggle('active', aiEnabled);
+
+      $('autoSaveToggleBtn').textContent = `Tự lưu: ${autoSaveEnabled ? 'BẬT' : 'TẮT'}`;
+      $('autoSaveToggleBtn').classList.toggle('active', autoSaveEnabled);
+
+      $('loopToggleBtn').textContent = `Nối tiếp: ${loopMicEnabled ? 'BẬT' : 'TẮT'}`;
+      $('loopToggleBtn').classList.toggle('active', loopMicEnabled);
+
+      document.querySelectorAll('.lang-bar button[data-lang]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.lang === currentLangMode);
+      });
+    }
+
+    function pickSpeechLang() {
+      if (currentLangMode !== 'auto') return currentLangMode;
+      const nav = (navigator.language || 'vi-VN').toLowerCase();
+      if (nav.startsWith('en')) return 'en-US';
+      if (nav.startsWith('fr')) return 'fr-FR';
+      if (nav.startsWith('ja')) return 'ja-JP';
+      if (nav.startsWith('ko')) return 'ko-KR';
+      return 'vi-VN';
+    }
+
+    function clearCountdown() {
+      if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+      $('countdownBar').classList.remove('show');
+    }
+
+    async function callGemini(rawText) {
+      const apiKey = (localStorage.getItem(STORAGE_KEYS.geminiKey) || '').trim();
+      if (!apiKey) throw new Error('Chưa có Gemini API Key');
+
+      const categories = getCategories();
+      const today = new Date().toISOString().slice(0, 10);
+      const prompt = [
+        'Bạn là trợ lý TAKE NOTES. Chỉ trả về JSON hợp lệ:',
+        '{"refined_text":"...","category":"...","reminder_date":"..."}',
+        'Quy tắc:',
+        '- refined_text: sửa lỗi STT (Việt/Anh/Pháp/Nhật/Hàn), đúng ngữ pháp, trôi chảy, giữ nguyên ý.',
+        '- category: chọn 1 nhóm khớp nhất trong ' + JSON.stringify(categories) + '; nếu không chắc, trả "".',
+        `- reminder_date: nếu có ngày hẹn/nhắc, trả YYYY-MM-DD (hôm nay ${today}); nếu không có, trả "".` ,
+        'Văn bản: ' + rawText
+      ].join('\n');
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      });
+      if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      return JSON.parse(text);
+    }
+
+    async function postToSheet(payload) {
+      const url = (localStorage.getItem(STORAGE_KEYS.sheetUrl) || '').trim();
+      if (!url) throw new Error('Chưa cấu hình Apps Script URL');
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`Sheet HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Sheet lỗi');
+      return data;
+    }
+
+    async function saveNote({ resetAfter = true } = {}) {
+      clearCountdown();
+      const content = $('noteEditor').value.trim();
+      if (!content) return;
+
+      const payload = {
+        content,
+        category: $('categoryInput').value.trim(),
+        reminder: $('reminderInput').value.trim(),
+        source: lastSource
+      };
+      const localItem = {
+        date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        ...payload
+      };
+
+      try {
+        await postToSheet(payload);
+        const recent = getRecent();
+        recent.unshift(localItem);
+        localStorage.setItem(STORAGE_KEYS.recent, JSON.stringify(recent.slice(0, 100)));
+        renderRecent();
+        if (resetAfter) {
+          $('noteEditor').value = '';
+          $('reminderInput').value = '';
+        }
+        setStatus(`Đã tự lưu Sheet${payload.reminder ? ' (nhắc 9:30 ngày ' + payload.reminder + ')' : ''}.`);
+      } catch (err) {
+        const q = getQueue();
+        q.push(localItem);
+        setQueue(q);
+        setStatus('Lỗi Sheet -> đã lưu hàng đợi offline: ' + err.message, true);
+      }
+    }
+
+    function scheduleAutoSave(hasReminder) {
+      clearCountdown();
+      if (!autoSaveEnabled) {
+        setStatus('AI đã xử lý xong. Bấm "Lưu Sheet" để lưu.');
+        return;
+      }
+      // Có lịch nhắc thì cho 3 giây để kịp bấm "Dừng để sửa"; không có thì 1.2 giây
+      let seconds = hasReminder ? 3 : 1;
+      const bar = $('countdownBar');
+      const txt = $('countdownText');
+      bar.classList.add('show');
+      txt.textContent = hasReminder
+        ? `Phát hiện lịch nhắc 9:30 — tự lưu sau ${seconds}s...`
+        : `Tự lưu vào Google Sheet sau ${seconds}s...`;
+
+      countdownTimer = setInterval(async () => {
+        seconds -= 1;
+        if (seconds <= 0) {
+          clearCountdown();
+          await saveNote({ resetAfter: true });
+          if (loopMicEnabled && !isRecording) startMic();
+        } else {
+          txt.textContent = hasReminder
+            ? `Phát hiện lịch nhắc 9:30 — tự lưu sau ${seconds}s...`
+            : `Tự lưu vào Google Sheet sau ${seconds}s...`;
+        }
+      }, 1000);
+    }
+
+    async function autoPipelineFromUtterance(rawText) {
+      if (!rawText.trim() || isBusy) return;
+      isBusy = true;
+      $('noteEditor').value = rawText.trim();
+      let detectedReminder = $('reminderInput').value.trim();
+
+      if (aiEnabled) {
+        setStatus('Tự động chỉnh câu & phân loại bằng Gemini...');
+        try {
+          const out = await callGemini(rawText.trim());
+          if (out.refined_text) $('noteEditor').value = out.refined_text.trim();
+          if (typeof out.category === 'string') $('categoryInput').value = out.category.trim();
+          if (out.reminder_date && /^\d{4}-\d{2}-\d{2}$/.test(out.reminder_date)) {
+            $('reminderInput').value = out.reminder_date;
+            detectedReminder = out.reminder_date;
+          }
+        } catch (err) {
+          setStatus('AI lỗi (vẫn tự xử lý tiếp): ' + err.message, true);
+        }
+      }
+
+      isBusy = false;
+      scheduleAutoSave(Boolean(detectedReminder));
+    }
+
+    function stopMic() {
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (recognition && isRecording) {
+        try { recognition.stop(); } catch {}
+      }
+      isRecording = false;
+      $('micBtn').textContent = 'Nói (tự xử lý & lưu)';
+      $('micBtn').classList.remove('recording');
+    }
+
+    function startMic() {
+      clearCountdown();
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return setStatus('Trình duyệt không hỗ trợ STT.', true);
+
+      stopMic();
+      const lang = pickSpeechLang();
+      recognition = new SpeechRec();
+      recognition.lang = lang;
+      recognition.interimResults = true;
+      recognition.continuous = true;
+
+      let finalTranscript = '';
+
+      recognition.onstart = () => {
+        isRecording = true;
+        lastSource = `Voice(${lang})`;
+        $('micBtn').textContent = 'Đang nghe... (ngừng 1.6s tự lưu)';
+        $('micBtn').classList.add('recording');
+        $('detectedLangHint').textContent = `STT: ${lang}`;
+      };
+
+      recognition.onresult = (ev) => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const t = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) finalTranscript += t + ' ';
+          else interim += t;
+        }
+        $('noteEditor').value = (finalTranscript + interim).trim();
+
+        // Tự ngắt sau 1.6s im lặng để chạy pipeline tự động
+        if (silenceTimer) clearTimeout(silenceTimer);
+        silenceTimer = setTimeout(() => {
+          const textToProcess = (finalTranscript || interim || $('noteEditor').value).trim();
+          stopMic();
+          autoPipelineFromUtterance(textToProcess);
+        }, 1600);
+      };
+
+      recognition.onerror = (ev) => {
+        stopMic();
+        setStatus('Lỗi STT: ' + ev.error, true);
+      };
+
+      recognition.onend = () => {
+        const wasRecording = isRecording;
+        stopMic();
+        if (wasRecording && finalTranscript.trim()) {
+          autoPipelineFromUtterance(finalTranscript.trim());
+        }
+      };
+
+      recognition.start();
+    }
+
+    async function flushQueue() {
+      const q = getQueue();
+      if (!q.length) return;
+      const remaining = [];
+      for (const item of q) {
+        try {
+          await postToSheet(item);
+          const recent = getRecent();
+          recent.unshift(item);
+          localStorage.setItem(STORAGE_KEYS.recent, JSON.stringify(recent.slice(0, 100)));
+        } catch {
+          remaining.push(item);
+        }
+      }
+      setQueue(remaining);
+      renderRecent();
+      setStatus(remaining.length ? `Còn ${remaining.length} mục trong queue.` : 'Đã gửi hết queue.');
+    }
+
+    async function syncCategoriesFromSheet() {
+      const url = (localStorage.getItem(STORAGE_KEYS.sheetUrl) || '').trim();
+      if (!url) throw new Error('Chưa nhập URL Apps Script.');
+      const res = await fetch(`${url}?action=categories`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Lỗi đồng bộ');
+      renderCategories(data.categories || []);
+      return data.categories || [];
+    }
+
+    async function loadRecentFromSheet() {
+      const url = (localStorage.getItem(STORAGE_KEYS.sheetUrl) || '').trim();
+      if (!url) return setStatus('Chưa cấu hình URL Sheet.', true);
+      setStatus('Đang tải từ Sheet...');
+      try {
+        const res = await fetch(`${url}?action=recent`);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Lỗi tải');
+        localStorage.setItem(STORAGE_KEYS.recent, JSON.stringify(data.notes || []));
+        renderRecent();
+        setStatus('Đã cập nhật từ Sheet.');
+      } catch (err) {
+        setStatus('Lỗi tải Sheet: ' + err.message, true);
+      }
+    }
+
+    // Events
+    document.querySelectorAll('.lang-bar button[data-lang]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentLangMode = btn.dataset.lang;
+        localStorage.setItem(STORAGE_KEYS.langMode, currentLangMode);
+        syncTogglesUI();
+      });
+    });
+
+    $('micBtn').addEventListener('click', () => {
+      if (isRecording) {
+        const txt = $('noteEditor').value.trim();
+        stopMic();
+        if (txt) autoPipelineFromUtterance(txt);
+      } else {
+        startMic();
+      }
+    });
+
+    $('autoSaveToggleBtn').addEventListener('click', () => {
+      autoSaveEnabled = !autoSaveEnabled;
+      localStorage.setItem(STORAGE_KEYS.autoSave, String(autoSaveEnabled));
+      syncTogglesUI();
+    });
+    $('loopToggleBtn').addEventListener('click', () => {
+      loopMicEnabled = !loopMicEnabled;
+      localStorage.setItem(STORAGE_KEYS.loopMic, String(loopMicEnabled));
+      syncTogglesUI();
+    });
+    $('aiToggleBtn').addEventListener('click', () => {
+      aiEnabled = !aiEnabled;
+      localStorage.setItem(STORAGE_KEYS.aiEnabled, String(aiEnabled));
+      syncTogglesUI();
+    });
+
+    $('saveNowBtn').addEventListener('click', () => saveNote({ resetAfter: true }));
+    $('cancelAutoSaveBtn').addEventListener('click', () => {
+      clearCountdown();
+      setStatus('Đã dừng tự lưu. Bạn có thể sửa nội dung rồi bấm Lưu Sheet.');
+    });
+
+    $('saveBtn').addEventListener('click', () => saveNote({ resetAfter: true }));
+    $('aiRefineBtn').addEventListener('click', () => autoPipelineFromUtterance($('noteEditor').value));
+    $('clearBtn').addEventListener('click', () => { clearCountdown(); $('noteEditor').value = ''; $('reminderInput').value = ''; setStatus(''); });
+    $('retryQueueBtn').addEventListener('click', flushQueue);
+    $('refreshRecentBtn').addEventListener('click', loadRecentFromSheet);
+    $('searchInput').addEventListener('input', renderRecent);
+    $('filterCategory').addEventListener('change', renderRecent);
+
+    // Modal
+    $('openOptionsBtn').addEventListener('click', () => {
+      $('geminiKeyInput').value = localStorage.getItem(STORAGE_KEYS.geminiKey) || '';
+      $('sheetUrlInput').value = localStorage.getItem(STORAGE_KEYS.sheetUrl) || '';
+      $('optionStatus').textContent = '';
+      $('optionModal').classList.add('open');
+    });
+    $('closeOptionsBtn').addEventListener('click', () => $('optionModal').classList.remove('open'));
+    $('toggleKeyVisBtn').addEventListener('click', () => {
+      const inp = $('geminiKeyInput');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+    $('saveOptionsBtn').addEventListener('click', () => {
+      localStorage.setItem(STORAGE_KEYS.geminiKey, $('geminiKeyInput').value.trim());
+      localStorage.setItem(STORAGE_KEYS.sheetUrl, $('sheetUrlInput').value.trim());
+      $('optionStatus').textContent = 'Đã lưu Option.';
+    });
+    $('testConnBtn').addEventListener('click', async () => {
+      localStorage.setItem(STORAGE_KEYS.geminiKey, $('geminiKeyInput').value.trim());
+      localStorage.setItem(STORAGE_KEYS.sheetUrl, $('sheetUrlInput').value.trim());
+      $('optionStatus').textContent = 'Đang kiểm tra...';
+      try {
+        const cats = await syncCategoriesFromSheet();
+        $('optionStatus').textContent = `OK. Đã nạp ${cats.length} nhóm phân loại.`;
+      } catch (err) {
+        $('optionStatus').textContent = 'Lỗi: ' + err.message;
+      }
+    });
+
+    // Init
+    syncTogglesUI();
+    renderCategories(getCategories());
+    renderRecent();
+    setQueue(getQueue());
+    if (localStorage.getItem(STORAGE_KEYS.sheetUrl)) {
+      syncCategoriesFromSheet().catch(() => {});
+      flushQueue().catch(() => {});
+    }
+  </script>
+</body>
+</html>
