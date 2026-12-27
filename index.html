@@ -101,17 +101,91 @@
     }
     textarea { flex: 1; min-height: 240px; resize: vertical; }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; color: var(--muted); }
-    .cat-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .chip {
-      padding: 7px 13px;
-      border-radius: 999px;
-      font-size: 0.88rem;
+
+    /* Custom Category Dropdown */
+    .cat-dropdown { position: relative; width: 100%; }
+    .cat-trigger {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .cat-menu {
+      display: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 6px);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+      z-index: 40;
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 6px;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cat-dropdown.open .cat-menu { display: flex; }
+    .cat-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 8px;
+    }
+    .cat-row.selected { background: #172554; }
+    .cat-select-btn {
+      flex: 1;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 0.92rem;
+      font-weight: 500;
+      border-radius: 6px;
+    }
+    .cat-row.selected .cat-select-btn { color: var(--accent); font-weight: 700; }
+    .cat-icon-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      font-size: 0.95rem;
       background: var(--panel-2);
       border: 1px solid var(--border);
-      color: var(--text);
+      color: var(--muted);
     }
-    .chip.selected { background: #172554; border-color: var(--accent); color: var(--accent); }
-    .chip-add { width: 36px; height: 34px; padding: 0; border-radius: 999px; font-size: 1.1rem; }
+    .cat-icon-btn.del { color: #fca5a5; }
+    .cat-add-row {
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .cat-add-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: #0c2a3a;
+      color: var(--accent);
+      border: 1px dashed var(--accent);
+      padding: 9px 12px;
+      font-size: 0.92rem;
+    }
+
     .countdown-bar {
       display: none;
       align-items: center;
@@ -177,7 +251,13 @@
 
       <textarea id="noteEditor" placeholder="Bấm Take notes để nói hoặc gõ nội dung..."></textarea>
 
-      <div class="cat-chips" id="categoryChips"></div>
+      <div class="cat-dropdown" id="catDropdown">
+        <button type="button" id="catTriggerBtn" class="cat-trigger">
+          <span id="catTriggerText">Phân loại: Trống</span>
+          <span>▾</span>
+        </button>
+        <div class="cat-menu" id="catMenu"></div>
+      </div>
 
       <label>
         <span id="reminderLabel">Lịch nhắc (ngày &amp; giờ — để trống nếu không nhắc)</span>
@@ -274,9 +354,14 @@
         refine: 'Chỉnh lại',
         clear: 'Xóa',
         retry: 'Gửi lại',
+        catLabel: 'Phân loại',
         emptyCat: 'Trống',
-        addCatTitle: 'Thêm phân loại',
+        addCatBtn: '+ Thêm phân loại',
         addCatPrompt: 'Tên phân loại mới:',
+        editCatPrompt: 'Sửa tên phân loại:',
+        delCatConfirm: 'Xóa phân loại ',
+        editCatTitle: 'Sửa phân loại',
+        delCatTitle: 'Xóa phân loại',
         settings: 'Cài đặt',
         close: 'Đóng',
         uiLangTitle: 'Ngôn ngữ hiển thị',
@@ -320,9 +405,14 @@
         refine: 'Refine',
         clear: 'Clear',
         retry: 'Retry',
+        catLabel: 'Category',
         emptyCat: 'None',
-        addCatTitle: 'Add category',
+        addCatBtn: '+ Add category',
         addCatPrompt: 'New category name:',
+        editCatPrompt: 'Edit category name:',
+        delCatConfirm: 'Delete category ',
+        editCatTitle: 'Edit category',
+        delCatTitle: 'Delete category',
         settings: 'Settings',
         close: 'Close',
         uiLangTitle: 'Display language',
@@ -359,7 +449,7 @@
 
     const DEFAULT_CATEGORIES = ['Công việc', 'Cá nhân'];
     let uiLang = localStorage.getItem(KEYS.uiLang) || 'vi';
-    let langMode = localStorage.getItem(KEYS.langMode) || 'vi-VN'; // Mặc định VI
+    let langMode = localStorage.getItem(KEYS.langMode) || 'vi-VN';
     let aiEnabled = localStorage.getItem(KEYS.aiEnabled) === null ? true : localStorage.getItem(KEYS.aiEnabled) === 'true';
     let autoSaveEnabled = localStorage.getItem(KEYS.autoSave) === 'true';
     let loopMicEnabled = localStorage.getItem(KEYS.loopMic) === 'true';
@@ -384,7 +474,7 @@
     function getCategories() {
       try {
         const raw = JSON.parse(localStorage.getItem(KEYS.categories) || 'null');
-        return Array.isArray(raw) && raw.length ? raw : [...DEFAULT_CATEGORIES];
+        return Array.isArray(raw) ? raw : [...DEFAULT_CATEGORIES];
       } catch {
         return [...DEFAULT_CATEGORIES];
       }
@@ -393,48 +483,103 @@
     function saveCategories(cats) {
       const unique = Array.from(new Set((cats || []).map(s => String(s).trim()).filter(Boolean)));
       localStorage.setItem(KEYS.categories, JSON.stringify(unique));
-      renderCategoryChips();
+      if (selectedCategory && !unique.includes(selectedCategory)) {
+        selectedCategory = '';
+      }
+      renderCategoryDropdown();
     }
 
-    function renderCategoryChips() {
+    function renderCategoryDropdown() {
       const cats = getCategories();
-      const wrap = $('categoryChips');
-      wrap.innerHTML = '';
+      $('catTriggerText').textContent = `${t('catLabel')}: ${selectedCategory || t('emptyCat')}`;
 
-      const clearChip = document.createElement('button');
-      clearChip.type = 'button';
-      clearChip.className = 'chip' + (selectedCategory === '' ? ' selected' : '');
-      clearChip.textContent = t('emptyCat');
-      clearChip.onclick = () => { selectedCategory = ''; renderCategoryChips(); };
-      wrap.appendChild(clearChip);
+      const menu = $('catMenu');
+      menu.innerHTML = '';
 
-      cats.forEach(cat => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'chip' + (selectedCategory === cat ? ' selected' : '');
-        btn.textContent = cat;
-        btn.onclick = () => {
-          selectedCategory = selectedCategory === cat ? '' : cat;
-          renderCategoryChips();
+      // Empty option
+      const emptyRow = document.createElement('div');
+      emptyRow.className = 'cat-row' + (selectedCategory === '' ? ' selected' : '');
+      const emptyBtn = document.createElement('button');
+      emptyBtn.type = 'button';
+      emptyBtn.className = 'cat-select-btn';
+      emptyBtn.textContent = t('emptyCat');
+      emptyBtn.onclick = () => {
+        selectedCategory = '';
+        $('catDropdown').classList.remove('open');
+        renderCategoryDropdown();
+      };
+      emptyRow.appendChild(emptyBtn);
+      menu.appendChild(emptyRow);
+
+      // Category rows with Edit (✎) and Delete (−)
+      cats.forEach((cat, idx) => {
+        const row = document.createElement('div');
+        row.className = 'cat-row' + (selectedCategory === cat ? ' selected' : '');
+
+        const selBtn = document.createElement('button');
+        selBtn.type = 'button';
+        selBtn.className = 'cat-select-btn';
+        selBtn.textContent = cat;
+        selBtn.onclick = () => {
+          selectedCategory = cat;
+          $('catDropdown').classList.remove('open');
+          renderCategoryDropdown();
         };
-        wrap.appendChild(btn);
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'cat-icon-btn';
+        editBtn.title = t('editCatTitle');
+        editBtn.textContent = '✎';
+        editBtn.onclick = (e) => {
+          e.stopPropagation();
+          const nextName = prompt(t('editCatPrompt'), cat);
+          if (!nextName || !nextName.trim()) return;
+          const clean = nextName.trim();
+          const nextCats = getCategories();
+          nextCats[idx] = clean;
+          if (selectedCategory === cat) selectedCategory = clean;
+          saveCategories(nextCats);
+        };
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'cat-icon-btn del';
+        delBtn.title = t('delCatTitle');
+        delBtn.textContent = '−';
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (!confirm(`${t('delCatConfirm')}"${cat}"?`)) return;
+          const nextCats = getCategories().filter((_, i) => i !== idx);
+          if (selectedCategory === cat) selectedCategory = '';
+          saveCategories(nextCats);
+        };
+
+        row.appendChild(selBtn);
+        row.appendChild(editBtn);
+        row.appendChild(delBtn);
+        menu.appendChild(row);
       });
 
+      // Add row at the bottom
+      const addWrap = document.createElement('div');
+      addWrap.className = 'cat-add-row';
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = 'chip chip-add';
-      addBtn.title = t('addCatTitle');
-      addBtn.textContent = '+';
-      addBtn.onclick = () => {
+      addBtn.className = 'cat-add-btn';
+      addBtn.textContent = t('addCatBtn');
+      addBtn.onclick = (e) => {
+        e.stopPropagation();
         const name = prompt(t('addCatPrompt'));
         if (!name || !name.trim()) return;
         const clean = name.trim();
-        const next = getCategories();
-        if (!next.includes(clean)) next.push(clean);
+        const nextCats = getCategories();
+        if (!nextCats.includes(clean)) nextCats.push(clean);
         selectedCategory = clean;
-        saveCategories(next);
+        saveCategories(nextCats);
       };
-      wrap.appendChild(addBtn);
+      addWrap.appendChild(addBtn);
+      menu.appendChild(addWrap);
     }
 
     function getQueue() {
@@ -494,7 +639,7 @@
         btn.classList.toggle('active', btn.dataset.uilang === uiLang);
       });
 
-      renderCategoryChips();
+      renderCategoryDropdown();
     }
 
     function pickSpeechLang() {
@@ -713,6 +858,17 @@
       setQueue(rem);
       setStatus(rem.length ? `${rem.length}${t('queueRemaining')}` : t('queueFlushed'));
     }
+
+    // Category dropdown toggle & close outside
+    $('catTriggerBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      $('catDropdown').classList.toggle('open');
+    });
+    document.addEventListener('click', (e) => {
+      if (!$('catDropdown').contains(e.target)) {
+        $('catDropdown').classList.remove('open');
+      }
+    });
 
     $('takeNotesBtn').addEventListener('click', () => {
       if (isRecording) {
