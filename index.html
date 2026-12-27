@@ -102,7 +102,6 @@
     textarea { flex: 1; min-height: 240px; resize: vertical; }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; color: var(--muted); }
 
-    /* Custom Category Dropdown */
     .cat-dropdown { position: relative; width: 100%; }
     .cat-trigger {
       width: 100%;
@@ -230,7 +229,7 @@
 <body>
   <header>
     <div class="header-left">
-      <button id="takeNotesBtn" class="primary">Take notes</button>
+      <button id="takeNotesBtn" class="primary">Ghi chú</button>
       <span id="langBadge" class="badge">VI</span>
     </div>
     <div class="header-right">
@@ -249,7 +248,7 @@
         </div>
       </div>
 
-      <textarea id="noteEditor" placeholder="Bấm Take notes để nói hoặc gõ nội dung..."></textarea>
+      <textarea id="noteEditor" placeholder="Bấm Ghi chú để nói hoặc gõ nội dung..."></textarea>
 
       <div class="cat-dropdown" id="catDropdown">
         <button type="button" id="catTriggerBtn" class="cat-trigger">
@@ -279,7 +278,6 @@
     <div class="modal">
       <div class="row" style="justify-content:space-between;">
         <strong id="settingsTitle">Cài đặt</strong>
-        <button id="closeGearBtn">Đóng</button>
       </div>
 
       <div class="section-title" id="uiLangTitle">Ngôn ngữ hiển thị</div>
@@ -344,9 +342,9 @@
 
     const I18N = {
       vi: {
-        takeNotes: 'Take notes',
+        takeNotes: 'Ghi chú',
         listening: 'Đang nghe...',
-        placeholder: 'Bấm Take notes để nói hoặc gõ nội dung...',
+        placeholder: 'Bấm Ghi chú để nói hoặc gõ nội dung...',
         reminderLabel: 'Lịch nhắc (ngày & giờ — để trống nếu không nhắc)',
         save: 'Lưu',
         saveNow: 'Lưu ngay',
@@ -363,7 +361,6 @@
         editCatTitle: 'Sửa phân loại',
         delCatTitle: 'Xóa phân loại',
         settings: 'Cài đặt',
-        close: 'Đóng',
         uiLangTitle: 'Ngôn ngữ hiển thị',
         sttLangTitle: 'Ngôn ngữ STT',
         autoTitle: 'Tự động hóa',
@@ -414,7 +411,6 @@
         editCatTitle: 'Edit category',
         delCatTitle: 'Delete category',
         settings: 'Settings',
-        close: 'Close',
         uiLangTitle: 'Display language',
         sttLangTitle: 'STT language',
         autoTitle: 'Automation',
@@ -496,7 +492,6 @@
       const menu = $('catMenu');
       menu.innerHTML = '';
 
-      // Empty option
       const emptyRow = document.createElement('div');
       emptyRow.className = 'cat-row' + (selectedCategory === '' ? ' selected' : '');
       const emptyBtn = document.createElement('button');
@@ -511,7 +506,6 @@
       emptyRow.appendChild(emptyBtn);
       menu.appendChild(emptyRow);
 
-      // Category rows with Edit (✎) and Delete (−)
       cats.forEach((cat, idx) => {
         const row = document.createElement('div');
         row.className = 'cat-row' + (selectedCategory === cat ? ' selected' : '');
@@ -561,7 +555,6 @@
         menu.appendChild(row);
       });
 
-      // Add row at the bottom
       const addWrap = document.createElement('div');
       addWrap.className = 'cat-add-row';
       const addBtn = document.createElement('button');
@@ -609,7 +602,6 @@
       $('clearBtn').textContent = t('clear');
       $('retryQueueBtn').textContent = t('retry');
       $('settingsTitle').textContent = t('settings');
-      $('closeGearBtn').textContent = t('close');
       $('uiLangTitle').textContent = t('uiLangTitle');
       $('sttLangTitle').textContent = t('sttLangTitle');
       $('autoTitle').textContent = t('autoTitle');
@@ -859,7 +851,6 @@
       setStatus(rem.length ? `${rem.length}${t('queueRemaining')}` : t('queueFlushed'));
     }
 
-    // Category dropdown toggle & close outside
     $('catTriggerBtn').addEventListener('click', (e) => {
       e.stopPropagation();
       $('catDropdown').classList.toggle('open');
@@ -891,7 +882,9 @@
       $('gearStatus').textContent = '';
       $('gearModal').classList.add('open');
     });
-    $('closeGearBtn').addEventListener('click', () => $('gearModal').classList.remove('open'));
+    $('gearModal').addEventListener('click', (e) => {
+      if (e.target === $('gearModal')) $('gearModal').classList.remove('open');
+    });
     $('toggleKeyVisBtn').addEventListener('click', () => {
       const el = $('geminiKeyInput');
       el.type = el.type === 'password' ? 'text' : 'password';
