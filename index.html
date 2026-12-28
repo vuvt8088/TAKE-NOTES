@@ -72,10 +72,33 @@
       place-items: center;
       font-size: 1.25rem;
     }
+
+    /* Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 12px 16px 0;
+    }
+    .tab-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px;
+      border-radius: 10px;
+      font-weight: 700;
+    }
+    .tab-btn.active {
+      background: #0c2a3a;
+      color: var(--accent);
+      border-color: var(--accent);
+      outline: none;
+    }
+
     main {
       flex: 1;
       width: 100%;
-      padding: 16px;
+      padding: 12px 16px 16px;
       display: flex;
       flex-direction: column;
     }
@@ -89,8 +112,9 @@
       flex-direction: column;
       gap: 14px;
     }
+    .hidden { display: none !important; }
     .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    textarea, input {
+    textarea, input, select {
       width: 100%;
       background: var(--panel-2);
       color: var(--text);
@@ -99,9 +123,48 @@
       padding: 12px 14px;
       font-size: 1rem;
     }
-    textarea { flex: 1; min-height: 240px; resize: vertical; }
+    textarea { flex: 1; min-height: 200px; resize: vertical; }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; color: var(--muted); }
 
+    /* Answer Box */
+    .answer-box {
+      flex: 1;
+      min-height: 180px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .answer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .answer-text {
+      white-space: pre-wrap;
+      line-height: 1.55;
+      font-size: 0.96rem;
+      color: var(--text);
+      overflow-y: auto;
+      max-height: 360px;
+    }
+    .speak-btn {
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      border-radius: 8px;
+    }
+    .speak-btn.speaking {
+      background: var(--accent);
+      color: #06202c;
+      border-color: transparent;
+    }
+
+    /* Custom Category Dropdown */
     .cat-dropdown { position: relative; width: 100%; }
     .cat-trigger {
       width: 100%;
@@ -238,8 +301,14 @@
     </div>
   </header>
 
+  <div class="tabs">
+    <button type="button" id="tabNoteBtn" class="tab-btn active">Ghi chú</button>
+    <button type="button" id="tabAskBtn" class="tab-btn">Hỏi</button>
+  </div>
+
   <main>
-    <section class="card">
+    <!-- TAB 1: GHI CHÚ -->
+    <section class="card" id="noteView">
       <div id="countdownBar" class="countdown-bar">
         <span id="countdownText">Tự lưu...</span>
         <div class="row">
@@ -271,6 +340,36 @@
       </div>
 
       <div id="statusLine" class="status-line"></div>
+    </section>
+
+    <!-- TAB 2: HỎI AI -->
+    <section class="card hidden" id="askView">
+      <label>
+        <span id="askScopeLabel">Phạm vi dữ liệu</span>
+        <select id="askCategorySelect">
+          <option value="">Tất cả các sheet</option>
+        </select>
+      </label>
+
+      <div class="row">
+        <input id="askInput" type="text" placeholder="Nhập câu hỏi về ghi chú của bạn..." style="flex:1;" />
+        <button type="button" id="askMicBtn" title="Nói câu hỏi">🎤</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="askSendBtn" class="primary" style="flex:1;">Hỏi AI</button>
+        <button type="button" id="askClearBtn">Xóa</button>
+      </div>
+
+      <div class="answer-box">
+        <div class="answer-head">
+          <strong id="answerTitle">Câu trả lời</strong>
+          <button type="button" id="speakToggleBtn" class="speak-btn">🔊 Đọc</button>
+        </div>
+        <div id="answerText" class="answer-text"></div>
+      </div>
+
+      <div id="askStatus" class="status-line"></div>
     </section>
   </main>
 
@@ -343,6 +442,7 @@
     const I18N = {
       vi: {
         takeNotes: 'Ghi chú',
+        tabAsk: 'Hỏi',
         listening: 'Đang nghe...',
         placeholder: 'Bấm Ghi chú để nói hoặc gõ nội dung...',
         reminderLabel: 'Lịch nhắc (ngày & giờ — để trống nếu không nhắc)',
@@ -360,6 +460,16 @@
         delCatConfirm: 'Xóa phân loại ',
         editCatTitle: 'Sửa phân loại',
         delCatTitle: 'Xóa phân loại',
+        askScopeLabel: 'Phạm vi dữ liệu',
+        allSheets: 'Tất cả các sheet',
+        askPlaceholder: 'Nhập câu hỏi về ghi chú của bạn...',
+        askBtn: 'Hỏi AI',
+        answerTitle: 'Câu trả lời',
+        speakOn: '🔊 Đọc',
+        speakOff: '⏹ Dừng',
+        askReading: 'Đang đọc dữ liệu từ các sheet và trả lời...',
+        askNoQuestion: 'Vui lòng nhập hoặc nói câu hỏi.',
+        askNoData: 'Không có dữ liệu phù hợp trong Google Sheet.',
         settings: 'Cài đặt',
         uiLangTitle: 'Ngôn ngữ hiển thị',
         sttLangTitle: 'Ngôn ngữ STT',
@@ -393,6 +503,7 @@
       },
       en: {
         takeNotes: 'Take notes',
+        tabAsk: 'Ask',
         listening: 'Listening...',
         placeholder: 'Tap Take notes to speak or type here...',
         reminderLabel: 'Reminder (date & time — leave empty for none)',
@@ -410,6 +521,16 @@
         delCatConfirm: 'Delete category ',
         editCatTitle: 'Edit category',
         delCatTitle: 'Delete category',
+        askScopeLabel: 'Data scope',
+        allSheets: 'All sheets',
+        askPlaceholder: 'Ask a question about your notes...',
+        askBtn: 'Ask AI',
+        answerTitle: 'Answer',
+        speakOn: '🔊 Read',
+        speakOff: '⏹ Stop',
+        askReading: 'Reading all sheets and thinking...',
+        askNoQuestion: 'Please type or speak a question.',
+        askNoData: 'No matching data found in Google Sheet.',
         settings: 'Settings',
         uiLangTitle: 'Display language',
         sttLangTitle: 'STT language',
@@ -450,13 +571,16 @@
     let autoSaveEnabled = localStorage.getItem(KEYS.autoSave) === 'true';
     let loopMicEnabled = localStorage.getItem(KEYS.loopMic) === 'true';
     let selectedCategory = '';
+    let activeTab = 'note';
 
     let recognition = null;
     let isRecording = false;
+    let isAskRecording = false;
     let silenceTimer = null;
     let countdownTimer = null;
     let lastSource = 'Text';
     let isBusy = false;
+    let isSpeaking = false;
 
     const $ = id => document.getElementById(id);
     const t = k => (I18N[uiLang] && I18N[uiLang][k]) || I18N.vi[k] || k;
@@ -465,6 +589,51 @@
       const el = $('statusLine');
       el.textContent = msg;
       el.style.color = isErr ? '#fca5a5' : '#94a3b8';
+    }
+    function setAskStatus(msg, isErr = false) {
+      const el = $('askStatus');
+      el.textContent = msg;
+      el.style.color = isErr ? '#fca5a5' : '#94a3b8';
+    }
+
+    function stopSpeaking() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      isSpeaking = false;
+      $('speakToggleBtn').textContent = t('speakOn');
+      $('speakToggleBtn').classList.remove('speaking');
+    }
+
+    function toggleSpeak() {
+      if (!('speechSynthesis' in window)) return;
+      if (isSpeaking) {
+        stopSpeaking();
+        return;
+      }
+      const text = $('answerText').textContent.trim();
+      if (!text) return;
+
+      stopSpeaking();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = uiLang === 'en' ? 'en-US' : 'vi-VN';
+      utter.onstart = () => {
+        isSpeaking = true;
+        $('speakToggleBtn').textContent = t('speakOff');
+        $('speakToggleBtn').classList.add('speaking');
+      };
+      utter.onend = stopSpeaking;
+      utter.onerror = stopSpeaking;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      stopSpeaking();
+      const isNote = tab === 'note';
+      $('tabNoteBtn').classList.toggle('active', isNote);
+      $('tabAskBtn').classList.toggle('active', !isNote);
+      $('noteView').classList.toggle('hidden', !isNote);
+      $('askView').classList.toggle('hidden', isNote);
+      if (!isNote) renderAskCategorySelect();
     }
 
     function getCategories() {
@@ -483,6 +652,25 @@
         selectedCategory = '';
       }
       renderCategoryDropdown();
+      renderAskCategorySelect();
+    }
+
+    function renderAskCategorySelect() {
+      const sel = $('askCategorySelect');
+      const prev = sel.value;
+      const cats = getCategories();
+      sel.innerHTML = '';
+      const allOpt = document.createElement('option');
+      allOpt.value = '';
+      allOpt.textContent = t('allSheets');
+      sel.appendChild(allOpt);
+      cats.forEach(cat => {
+        const opt = document.createElement('option');
+        opt.value = cat;
+        opt.textContent = cat;
+        sel.appendChild(opt);
+      });
+      if (cats.includes(prev)) sel.value = prev;
     }
 
     function renderCategoryDropdown() {
@@ -593,6 +781,8 @@
       $('openGearBtn').title = t('settings');
       $('openGearBtn').setAttribute('aria-label', t('settings'));
       $('takeNotesBtn').textContent = isRecording ? t('listening') : t('takeNotes');
+      $('tabNoteBtn').textContent = t('takeNotes');
+      $('tabAskBtn').textContent = t('tabAsk');
       $('noteEditor').placeholder = t('placeholder');
       $('reminderLabel').textContent = t('reminderLabel');
       $('saveBtn').textContent = t('save');
@@ -601,6 +791,12 @@
       $('aiRefineBtn').textContent = t('refine');
       $('clearBtn').textContent = t('clear');
       $('retryQueueBtn').textContent = t('retry');
+      $('askScopeLabel').textContent = t('askScopeLabel');
+      $('askInput').placeholder = t('askPlaceholder');
+      $('askSendBtn').textContent = t('askBtn');
+      $('askClearBtn').textContent = t('clear');
+      $('answerTitle').textContent = t('answerTitle');
+      $('speakToggleBtn').textContent = isSpeaking ? t('speakOff') : t('speakOn');
       $('settingsTitle').textContent = t('settings');
       $('uiLangTitle').textContent = t('uiLangTitle');
       $('sttLangTitle').textContent = t('sttLangTitle');
@@ -632,6 +828,7 @@
       });
 
       renderCategoryDropdown();
+      renderAskCategorySelect();
     }
 
     function pickSpeechLang() {
@@ -676,6 +873,59 @@
       if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
       const data = await res.json();
       return JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    }
+
+    async function askNotesAI() {
+      const question = $('askInput').value.trim();
+      if (!question) return setAskStatus(t('askNoQuestion'), true);
+
+      const apiKey = (localStorage.getItem(KEYS.geminiKey) || '').trim();
+      const sheetUrl = (localStorage.getItem(KEYS.sheetUrl) || '').trim();
+      if (!apiKey) return setAskStatus(t('noGeminiKey'), true);
+      if (!sheetUrl) return setAskStatus(t('noSheetUrl'), true);
+
+      stopSpeaking();
+      const catFilter = $('askCategorySelect').value.trim();
+      setAskStatus(t('askReading'));
+      $('answerText').textContent = '';
+
+      try {
+        const fetchUrl = `${sheetUrl}?action=all_sheets${catFilter ? '&category=' + encodeURIComponent(catFilter) : ''}`;
+        const sRes = await fetch(fetchUrl);
+        const sData = await sRes.json();
+        if (!sData.ok) throw new Error(sData.error || 'Sheet error');
+        if (!sData.sheets || sData.sheets.length === 0) {
+          setAskStatus('');
+          $('answerText').textContent = t('askNoData');
+          return;
+        }
+
+        const contextText = JSON.stringify(sData.sheets);
+        const prompt = [
+          uiLang === 'en'
+            ? 'Answer the user question based ONLY on the Google Sheets data below. Mention sheet name, date, and category when relevant. Keep it clear and concise.'
+            : 'Chỉ trả lời câu hỏi dựa trên dữ liệu từ các sheet dưới đây. Nêu rõ tên sheet, ngày và phân loại liên quan. Trả lời ngắn gọn, dễ hiểu; nếu không tìm thấy thông tin thì nói rõ chưa có trong dữ liệu.',
+          '',
+          'Dữ liệu (JSON theo từng sheet):',
+          contextText,
+          '',
+          'Câu hỏi: ' + question
+        ].join('\n');
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const gRes = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+        });
+        if (!gRes.ok) throw new Error(`Gemini HTTP ${gRes.status}`);
+        const gData = await gRes.json();
+        const reply = gData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        $('answerText').textContent = reply.trim();
+        setAskStatus(`OK (${sData.sheets.length} sheet).`);
+      } catch (err) {
+        setAskStatus(t('aiError') + err.message, true);
+      }
     }
 
     async function postToSheet(payload) {
@@ -761,7 +1011,8 @@
               saveCategories(cats);
             }
           }
-          if (out.reminder_datetime && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(out.reminder_datetime)) {
+          const currentReminder = $('reminderInput').value.trim();
+          if (!currentReminder && out.reminder_datetime && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(out.reminder_datetime)) {
             $('reminderInput').value = out.reminder_datetime.slice(0, 16);
             hasReminder = true;
           }
@@ -783,6 +1034,7 @@
     }
 
     function startMic() {
+      if (activeTab !== 'note') switchTab('note');
       clearCountdown();
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) return setStatus(t('noStt'), true);
@@ -828,6 +1080,40 @@
       recognition.start();
     }
 
+    function startAskMic() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return setAskStatus(t('noStt'), true);
+      if (isAskRecording) {
+        try { recognition.stop(); } catch {}
+        return;
+      }
+      stopSpeaking();
+      const lang = pickSpeechLang();
+      recognition = new SpeechRec();
+      recognition.lang = lang;
+      recognition.interimResults = false;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        isAskRecording = true;
+        $('askMicBtn').classList.add('recording');
+        setAskStatus(`${t('sttListening')} (${lang})...`);
+      };
+      recognition.onresult = ev => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || '';
+        $('askInput').value = transcript.trim();
+        if (transcript.trim()) askNotesAI();
+      };
+      recognition.onerror = ev => {
+        setAskStatus(t('sttError') + ev.error, true);
+      };
+      recognition.onend = () => {
+        isAskRecording = false;
+        $('askMicBtn').classList.remove('recording');
+      };
+      recognition.start();
+    }
+
     async function syncCategories() {
       const url = (localStorage.getItem(KEYS.sheetUrl) || '').trim();
       if (!url) throw new Error(t('noSheetUrl'));
@@ -850,6 +1136,21 @@
       setQueue(rem);
       setStatus(rem.length ? `${rem.length}${t('queueRemaining')}` : t('queueFlushed'));
     }
+
+    $('tabNoteBtn').addEventListener('click', () => switchTab('note'));
+    $('tabAskBtn').addEventListener('click', () => switchTab('ask'));
+    $('askSendBtn').addEventListener('click', askNotesAI);
+    $('askMicBtn').addEventListener('click', startAskMic);
+    $('askClearBtn').addEventListener('click', () => {
+      stopSpeaking();
+      $('askInput').value = '';
+      $('answerText').textContent = '';
+      setAskStatus('');
+    });
+    $('askInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') askNotesAI();
+    });
+    $('speakToggleBtn').addEventListener('click', toggleSpeak);
 
     $('catTriggerBtn').addEventListener('click', (e) => {
       e.stopPropagation();
