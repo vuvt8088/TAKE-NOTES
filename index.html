@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>TAKE NOTES</title>
-  <script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=KA9UCmkUItrQ6MBhgG1SifMsn4SBkWGozRzTdtpLa6z5KqTJsYPgRCmvRTtLLr8ny8ZWIMAfkuf0XF2Hr566QEqBfuk3vsqI2koUPn0GaTejZ_0q2xWDEaKHqKqtFa6cZGe-fBXCie4YoSWe9ZEEFc6Qy3aXmzPxavafVCr5jzAVGJWdCWqO-oN5EWy77K5s09vz8GBEvOGb_KbX6WCNLYKInxnTsEgqSisO-cwOpYaA6WZEX4KWi-foYKjpUajaFWlS1ClMp6lumYq-oFuBqE5oX62XrglKR6t8SvexFo15YPJP6OCph_gjJfBORDZa" charset="UTF-8"></script><style>
+  <script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=0FCSBGp7Nl-SbTlj-ckpPsU72cNgCiQRgnoiYX34VKlCDZyTXz4yBIifACixIDsMz8ZgEbYT2sg22RMoZ3Ahs96WMu_RyVnDgm3YigpICTCQ0giBXfpSAnz76uVpiV0nuFVV6fcAtvbvdCWX6Z1Hn9_HOSAioEHTBB4oQYHF_NkDvsB8zzQ_BSllGiUBZHZcfLl-Oj2PEb4DI5o3zAXEoTgKuyWuwjc-7Ka_UU54bAY7z5Wy88UhMN7F5RXhc1Mrw7_R2b6f0xxGMU7CrmZ3GzQy-oa2_KoUswxby9YBuPdo0KGxJXrnDcRlpfszYMYg" charset="UTF-8"></script><style>
     :root {
       --bg: #0f172a;
       --panel: #1e293b;
@@ -71,6 +71,23 @@
       display: grid;
       place-items: center;
       font-size: 1.25rem;
+    }
+
+    /* 3-state cycle button for Read / AI Read / Text Only */
+    button.read-cycle[data-read="read"] {
+      background: #052e16;
+      color: #86efac;
+      border-color: #166534;
+    }
+    button.read-cycle[data-read="ai_read"] {
+      background: #0c2a3a;
+      color: #7dd3fc;
+      border-color: #0284c7;
+    }
+    button.read-cycle[data-read="text_only"] {
+      background: var(--panel-2);
+      color: var(--muted);
+      border-color: var(--border);
     }
 
     /* Tabs */
@@ -171,25 +188,6 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-    }
-    .seg-group {
-      display: inline-flex;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      background: var(--panel-2);
-    }
-    .seg-group button {
-      border: none;
-      border-radius: 0;
-      padding: 8px 12px;
-      font-size: 0.86rem;
-      background: transparent;
-    }
-    .seg-group button.active {
-      background: #0c2a3a;
-      color: var(--accent);
-      outline: none;
     }
     .chat-log {
       flex: 1;
@@ -466,14 +464,9 @@
     <section class="card hidden" id="chatView">
       <div class="chat-toolbar">
         <div class="row" style="gap:8px; flex:1; min-width:220px;">
-          <button type="button" id="chatSkillToggleBtn" class="active" style="padding:8px 12px; font-size:0.86rem;">SKILL trò chuyện: BẬT</button>
-          <select id="chatSkillSelect" style="max-width:240px; padding:8px 10px; font-size:0.88rem;"></select>
+          <button type="button" id="chatModeCycleBtn" class="primary" data-chatmode="natural" style="padding:8px 14px; font-size:0.88rem;">Tự nhiên</button>
         </div>
-        <div class="seg-group" id="chatReadSeg">
-          <button type="button" data-read="read">Read</button>
-          <button type="button" data-read="ai_read">AI Read</button>
-          <button type="button" data-read="text_only" class="active">Text only</button>
-        </div>
+        <button type="button" id="chatReadCycleBtn" class="read-cycle" data-read="text_only" style="padding:8px 14px; font-size:0.88rem;">Chữ</button>
       </div>
 
       <div id="chatLog" class="chat-log"></div>
@@ -520,6 +513,10 @@
 
       <div class="section-title" id="skillSectionTitle">SKILL Trò chuyện</div>
       <div class="row">
+        <button type="button" id="chatSkillToggleBtn" class="active" style="padding:8px 12px; font-size:0.86rem;">SKILL trò chuyện: BẬT</button>
+        <select id="chatSkillSelect" style="flex:1; min-width:180px; padding:8px 10px; font-size:0.88rem;"></select>
+      </div>
+      <div class="row">
         <input id="newSkillNameInput" type="text" placeholder="Tên SKILL mới..." style="flex:1; min-width:160px;" />
         <button type="button" id="addSkillBtn" class="primary">Tạo Skill</button>
       </div>
@@ -564,6 +561,7 @@
       modelCache: 'takenotes_gemini_models_cache_v1',
       activeModel: 'takenotes_gemini_active_model_v1',
       chatReadMode: 'takenotes_chat_read_mode_v1',
+      chatInputMode: 'takenotes_chat_input_mode_v1',
       chatSkillEnabled: 'takenotes_chat_skill_enabled_v1',
       chatSkills: 'takenotes_chat_skills_v1',
       chatActiveSkillId: 'takenotes_chat_active_skill_id_v1'
@@ -583,6 +581,9 @@
       prompt: 'Trả lời ngắn gọn, đúng trọng tâm, không nói thừa hay lòng vòng. Dùng giọng văn nói tự nhiên, thể hiện đúng tâm trạng của cuộc thoại.',
       builtin: true
     };
+
+    const CHAT_INPUT_MODES = ['natural', 'done_voice', 'manual'];
+    const CHAT_READ_MODES = ['read', 'ai_read', 'text_only'];
 
     const I18N = {
       vi: {
@@ -622,7 +623,17 @@
         chatThinking: 'Đang trả lời...',
         chatSkillLabel: 'SKILL trò chuyện',
         chatReadBtn: 'Đọc',
-        chatStopBtn: 'Dừng',
+        readModes: { read: 'Đọc', ai_read: 'AI đọc', text_only: 'Chữ' },
+        chatInputModes: {
+          natural: 'Tự nhiên',
+          done_voice: 'Nói "DONE"',
+          manual: 'Thủ công'
+        },
+        chatModeHints: {
+          natural: 'Tự nhận diện kết thúc câu / im lặng để gửi.',
+          done_voice: 'Nói liên tục, nói "DONE" ở cuối để gửi.',
+          manual: 'Chỉ gửi khi bấm nút Gửi.'
+        },
         skillSectionTitle: 'SKILL Trò chuyện',
         createSkillBtn: 'Tạo Skill',
         skillNamePlaceholder: 'Tên SKILL mới...',
@@ -697,7 +708,17 @@
         chatThinking: 'Thinking...',
         chatSkillLabel: 'Chat SKILL',
         chatReadBtn: 'Read',
-        chatStopBtn: 'Stop',
+        readModes: { read: 'Read', ai_read: 'AI Read', text_only: 'Text' },
+        chatInputModes: {
+          natural: 'Natural',
+          done_voice: 'Say "DONE"',
+          manual: 'Manual'
+        },
+        chatModeHints: {
+          natural: 'Auto-detects end of speech / silence to send.',
+          done_voice: 'Continuous mic; say "DONE" at the end to send.',
+          manual: 'Send only when clicking Send.'
+        },
         skillSectionTitle: 'Chat SKILLS',
         createSkillBtn: 'Create Skill',
         skillNamePlaceholder: 'New SKILL name...',
@@ -743,7 +764,12 @@
     let aiEnabled = localStorage.getItem(KEYS.aiEnabled) === null ? true : localStorage.getItem(KEYS.aiEnabled) === 'true';
     let autoSaveEnabled = localStorage.getItem(KEYS.autoSave) === 'true';
     let loopMicEnabled = localStorage.getItem(KEYS.loopMic) === 'true';
-    let chatReadMode = localStorage.getItem(KEYS.chatReadMode) || 'text_only';
+    let chatReadMode = CHAT_READ_MODES.includes(localStorage.getItem(KEYS.chatReadMode))
+      ? localStorage.getItem(KEYS.chatReadMode)
+      : 'text_only';
+    let chatInputMode = CHAT_INPUT_MODES.includes(localStorage.getItem(KEYS.chatInputMode))
+      ? localStorage.getItem(KEYS.chatInputMode)
+      : 'natural';
     let chatSkillEnabled = localStorage.getItem(KEYS.chatSkillEnabled) === null ? true : localStorage.getItem(KEYS.chatSkillEnabled) === 'true';
     let selectedCategory = '';
     let activeTab = 'note';
@@ -759,10 +785,11 @@
     let isSpeaking = false;
     let chatHistory = [];
 
-    // Biến trạng thái cho chế độ trò chuyện rảnh tay
+    // Trạng thái trò chuyện rảnh tay
     let chatSilenceTimer = null;
     let chatCooldownUntil = 0;
     let chatAutoLoop = false;
+    let chatFinalBuffer = '';
 
     const INCOMPLETE_END_REGEX = /\b(và|nhưng|hoặc|với|thì|là|mà|của|nếu|vì|tại|để|cho|ừm|à|ơ|khoan)\s*$/i;
     const DONE_REGEX = /\b(done|đân|dăn)[\s.,!?]*$/i;
@@ -770,10 +797,10 @@
     function getChatSilenceDelay(text) {
       const clean = String(text || '').trim();
       if (!clean) return 1500;
-      if (DONE_REGEX.test(clean)) return 0; // Nói "done" gửi ngay
-      if (INCOMPLETE_END_REGEX.test(clean)) return 1800; // Câu còn lửng -> chờ thêm
-      if (/[?？!！]$/.test(clean) || clean.split(/\s+/).length <= 5) return 900; // Câu ngắn/câu hỏi -> phản hồi nhanh
-      return 1300; // Mức mặc định
+      if (DONE_REGEX.test(clean)) return 0;
+      if (INCOMPLETE_END_REGEX.test(clean)) return 2000;
+      if (/[?？!！]$/.test(clean) || clean.split(/\s+/).length <= 5) return 950;
+      return 1400;
     }
 
     const $ = id => document.getElementById(id);
@@ -1153,17 +1180,24 @@
       $('answerTitle').textContent = t('answerTitle');
       $('speakToggleBtn').textContent = isSpeaking ? t('speakOff') : t('speakOn');
 
+      // 1 nút 3 chức năng: Read / AI Read / Text Only theo ngôn ngữ giao diện
+      const readBtn = $('chatReadCycleBtn');
+      readBtn.dataset.read = chatReadMode;
+      readBtn.textContent = (I18N[uiLang]?.readModes?.[chatReadMode]) || I18N.vi.readModes[chatReadMode];
+
+      // 1 nút 3 chế độ trò chuyện: Tự nhiên / Nói "DONE" / Thủ công
+      const modeBtn = $('chatModeCycleBtn');
+      modeBtn.dataset.chatmode = chatInputMode;
+      modeBtn.textContent = (I18N[uiLang]?.chatInputModes?.[chatInputMode]) || I18N.vi.chatInputModes[chatInputMode];
+
       $('chatVoiceBtn').textContent = isChatRecording ? t('listening') : t('chatBtn');
       $('chatVoiceBtn').classList.toggle('recording', isChatRecording);
+      $('chatVoiceBtn').disabled = chatInputMode === 'manual';
       $('chatInput').placeholder = t('chatPlaceholder');
       $('chatSendBtn').textContent = t('chatSend');
       $('chatClearBtn').textContent = t('clear');
       $('chatSkillToggleBtn').textContent = `${t('chatSkillLabel')}: ${chatSkillEnabled ? t('on') : t('off')}`;
       $('chatSkillToggleBtn').classList.toggle('active', chatSkillEnabled);
-
-      document.querySelectorAll('#chatReadSeg button[data-read]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.read === chatReadMode);
-      });
 
       $('skillSectionTitle').textContent = t('skillSectionTitle');
       $('addSkillBtn').textContent = t('createSkillBtn');
@@ -1369,13 +1403,15 @@
     }
 
     async function sendChatMessage(rawText) {
-      const text = String(rawText || '').replace(DONE_REGEX, '').trim();
+      const raw = String(rawText || '').trim();
+      const text = chatInputMode === 'manual' ? raw : raw.replace(DONE_REGEX, '').trim();
       if (!text) return;
 
       const apiKey = (localStorage.getItem(KEYS.geminiKey) || '').trim();
       if (!apiKey) return setChatStatus(t('noGeminiKey'), true);
 
       if (chatSilenceTimer) { clearTimeout(chatSilenceTimer); chatSilenceTimer = null; }
+      chatFinalBuffer = '';
       stopSpeaking();
       chatHistory.push({ role: 'user', text });
       renderChatLog();
@@ -1400,13 +1436,13 @@
       ].join('\n');
 
       const resumeListening = () => {
-        if (chatAutoLoop && activeTab === 'chat') {
-          chatCooldownUntil = Date.now() + 400; // Chống bắt lại đuôi giọng AI
+        if (chatAutoLoop && chatInputMode !== 'manual' && activeTab === 'chat') {
+          chatCooldownUntil = Date.now() + 450;
           setTimeout(() => {
-            if (chatAutoLoop && activeTab === 'chat' && !isChatRecording && !isSpeaking) {
+            if (chatAutoLoop && chatInputMode !== 'manual' && activeTab === 'chat' && !isChatRecording && !isSpeaking) {
               startChatMic();
             }
-          }, 450);
+          }, 500);
         }
       };
 
@@ -1631,11 +1667,11 @@
 
     function startChatMic() {
       if (activeTab !== 'chat') switchTab('chat');
+      if (chatInputMode === 'manual') return;
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) return setChatStatus(t('noStt'), true);
 
       if (isChatRecording) {
-        // Bấm lại nút Trò chuyện để dừng vòng lặp rảnh tay
         chatAutoLoop = false;
         if (chatSilenceTimer) { clearTimeout(chatSilenceTimer); chatSilenceTimer = null; }
         const txt = $('chatInput').value.trim();
@@ -1645,6 +1681,7 @@
       }
 
       chatAutoLoop = true;
+      chatFinalBuffer = '';
       stopSpeaking();
       stopMic();
       const lang = pickSpeechLang();
@@ -1652,13 +1689,12 @@
       recognition.lang = lang;
       recognition.interimResults = true;
       recognition.continuous = true;
-      let finalText = '';
 
       recognition.onstart = () => {
         isChatRecording = true;
         $('chatVoiceBtn').textContent = t('listening');
         $('chatVoiceBtn').classList.add('recording');
-        setChatStatus(`${t('sttListening')} (${lang})...`);
+        setChatStatus(`${t('sttListening')} (${lang}) · ${t('chatModeHints')[chatInputMode]}`);
       };
 
       recognition.onresult = ev => {
@@ -1667,24 +1703,34 @@
         let interim = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const s = ev.results[i][0].transcript;
-          if (ev.results[i].isFinal) finalText += s + ' ';
+          if (ev.results[i].isFinal) chatFinalBuffer += (chatFinalBuffer ? ' ' : '') + s.trim();
           else interim += s;
         }
 
-        const combined = (finalText + interim).trim();
+        const combined = (chatFinalBuffer + (interim ? ' ' + interim.trim() : '')).trim();
         $('chatInput').value = combined;
 
-        if (chatSilenceTimer) clearTimeout(chatSilenceTimer);
-        const delay = getChatSilenceDelay(combined);
+        if (chatSilenceTimer) { clearTimeout(chatSilenceTimer); chatSilenceTimer = null; }
 
+        if (chatInputMode === 'done_voice') {
+          if (DONE_REGEX.test(combined)) {
+            const cleaned = combined.replace(DONE_REGEX, '').trim();
+            stopMic();
+            if (cleaned) sendChatMessage(cleaned);
+            else { chatFinalBuffer = ''; $('chatInput').value = ''; }
+          }
+          return;
+        }
+
+        // chatInputMode === 'natural': tự nhận diện kết thúc câu / im lặng
+        const delay = getChatSilenceDelay(combined);
         if (delay === 0) {
           stopMic();
           sendChatMessage(combined);
           return;
         }
-
         chatSilenceTimer = setTimeout(() => {
-          const done = (finalText || interim || $('chatInput').value).trim();
+          const done = (chatFinalBuffer || interim || $('chatInput').value).trim();
           if (done) {
             stopMic();
             sendChatMessage(done);
@@ -1693,13 +1739,13 @@
       };
 
       recognition.onerror = ev => {
-        if (ev.error === 'no-speech' && chatAutoLoop) return; // Im lặng thì cứ chờ
+        if (ev.error === 'no-speech' && chatAutoLoop) return;
         stopMic();
         setChatStatus(t('sttError') + ev.error, true);
       };
 
       recognition.onend = () => {
-        if (isChatRecording && chatAutoLoop && !isSpeaking) {
+        if (isChatRecording && chatAutoLoop && chatInputMode !== 'manual' && !isSpeaking) {
           try { recognition.start(); } catch {}
         } else {
           stopMic();
@@ -1770,6 +1816,28 @@
     $('tabAskBtn').addEventListener('click', () => switchTab('ask'));
     $('tabChatBtn').addEventListener('click', () => switchTab('chat'));
 
+    // 1 nút 3 chế độ trò chuyện: Tự nhiên -> Nói "DONE" -> Thủ công
+    $('chatModeCycleBtn').addEventListener('click', () => {
+      const idx = CHAT_INPUT_MODES.indexOf(chatInputMode);
+      chatInputMode = CHAT_INPUT_MODES[(idx + 1) % CHAT_INPUT_MODES.length];
+      localStorage.setItem(KEYS.chatInputMode, chatInputMode);
+      if (chatInputMode === 'manual') {
+        chatAutoLoop = false;
+        stopMic();
+      }
+      syncUI();
+      setChatStatus(t('chatModeHints')[chatInputMode]);
+    });
+
+    // 1 nút 3 chức năng đọc: Đọc / AI đọc / Chữ (Read / AI Read / Text)
+    $('chatReadCycleBtn').addEventListener('click', () => {
+      const idx = CHAT_READ_MODES.indexOf(chatReadMode);
+      chatReadMode = CHAT_READ_MODES[(idx + 1) % CHAT_READ_MODES.length];
+      localStorage.setItem(KEYS.chatReadMode, chatReadMode);
+      if (chatReadMode === 'text_only') stopSpeaking();
+      syncUI();
+    });
+
     $('chatVoiceBtn').addEventListener('click', startChatMic);
     $('chatSendBtn').addEventListener('click', () => sendChatMessage($('chatInput').value));
     $('chatInput').addEventListener('keydown', (e) => {
@@ -1789,14 +1857,6 @@
     $('chatSkillSelect').addEventListener('change', (e) => {
       localStorage.setItem(KEYS.chatActiveSkillId, e.target.value);
       renderSkillList();
-    });
-    document.querySelectorAll('#chatReadSeg button[data-read]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        chatReadMode = btn.dataset.read;
-        localStorage.setItem(KEYS.chatReadMode, chatReadMode);
-        if (chatReadMode === 'text_only') stopSpeaking();
-        syncUI();
-      });
     });
 
     $('addSkillBtn').addEventListener('click', () => {
