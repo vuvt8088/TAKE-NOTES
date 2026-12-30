@@ -377,12 +377,21 @@
       white-space: pre-wrap;
     }
     .msg.draft, textarea.draft, input.draft { font-style: italic; opacity: .65; }
+    .tabs { display: none !important; }
+    .mode-select { background: var(--accent); color: #06202c; border: 0; border-radius: 10px; padding: 10px 12px; font-weight: 700; font-size: 1rem; }
+    .big-mic { min-height: 48px; font-size: 1.05rem; }
+    #chatInput { order: -1; flex: 1 0 100% !important; }
+    #chatVoiceBtn { flex: 1; }
   </style>
 </head>
 <body>
   <header>
     <div class="header-left">
-      <button id="takeNotesBtn" class="primary">Ghi chú</button>
+      <select id="modeSelect" class="mode-select" aria-label="Chức năng">
+        <option value="note">Ghi chú</option>
+        <option value="ask">Hỏi</option>
+        <option value="chat">Trò chuyện</option>
+      </select>
       <span id="langBadge" class="badge">VI</span>
     </div>
     <div class="header-right">
@@ -407,6 +416,8 @@
           <button id="cancelAutoSaveBtn" class="warn">Sửa</button>
         </div>
       </div>
+
+      <button type="button" id="takeNotesBtn" class="primary big-mic">Ghi chú</button>
 
       <textarea id="noteEditor" placeholder="Bấm Ghi chú để nói hoặc gõ nội dung..."></textarea>
 
@@ -444,11 +455,11 @@
 
       <div class="row">
         <input id="askInput" type="text" placeholder="Nhập câu hỏi về ghi chú của bạn..." style="flex:1;" />
-        <button type="button" id="askMicBtn" title="Nói câu hỏi">🎤</button>
-      </div>
+              </div>
 
       <div class="row">
-        <button type="button" id="askSendBtn" class="primary" style="flex:1;">Hỏi AI</button>
+        <button type="button" id="askMicBtn" class="primary big-mic" style="flex:1;">Hỏi</button>
+        <button type="button" id="askSendBtn" class="success">Gửi</button>
         <button type="button" id="askClearBtn">Xóa</button>
       </div>
 
@@ -981,12 +992,35 @@
       setSpeakButton(false);
     }
 
+    const audioCache = new Map();
+    let ttsError = '';
+
+    function showTtsError() {
+      const msg = `Giọng AI chưa đọc được (${ttsError}). Bấm Đọc để thử lại.`;
+      if (activeTab === 'chat') setChatStatus(msg, true);
+      else if (activeTab === 'ask') setAskStatus(msg, true);
+      else $('gearStatus').textContent = msg;
+    }
+
+    async function getGeminiAudio(text) {
+      const id = (localStorage.getItem('takenotes_tts_voice_v1') || 'Kore') + '|' + text;
+      if (audioCache.has(id)) return audioCache.get(id);
+      let buffer = await fetchGeminiAudio(text);
+      if (!buffer) {
+        await new Promise(r => setTimeout(r, 1500));
+        buffer = await fetchGeminiAudio(text);
+      }
+      if (buffer) audioCache.set(id, buffer);
+      if (audioCache.size > 30) audioCache.delete(audioCache.keys().next().value);
+      return buffer;
+    }
+
     async function fetchGeminiAudio(text) {
       const key = (localStorage.getItem(KEYS.geminiKey) || '').trim();
       const ctx = getAudioCtx();
-      if (!key || !ctx) return null;
+      if (!key || !ctx) { ttsError = 'thiếu API key hoặc máy không hỗ trợ'; return null; }
       const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), 12000);
+      const timer = setTimeout(() => abort.abort(), 30000);
       try {
         const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
           method: 'POST',
@@ -1000,14 +1034,14 @@
             generation_config: { speech_config: [{ voice: localStorage.getItem('takenotes_tts_voice_v1') || 'Kore' }] }
           })
         });
-        if (!res.ok) return null;
+        if (!res.ok) { ttsError = res.status === 429 ? 'hết hạn mức Gemini, lỗi 429' : 'lỗi ' + res.status; return null; }
         const data = await res.json();
         const part = (data.steps || []).flatMap(x => x.content || []).filter(x => x.type === 'audio').pop();
         const b64 = part?.data || data.output_audio?.data;
-        if (!b64) return null;
+        if (!b64) { ttsError = 'không nhận được âm thanh'; return null; }
         const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
         return await ctx.decodeAudioData(bytes.buffer);
-      } catch { return null; }
+      } catch { ttsError = 'lỗi mạng hoặc quá thời gian chờ'; return null; }
       finally { clearTimeout(timer); }
     }
 
@@ -1037,13 +1071,14 @@
       let chain = Promise.resolve();
       isSpeaking = true;
       setSpeakButton(true);
+      let failed = false;
       return {
         push(raw) {
           const text = cleanText(raw).trim();
           if (!text || !alive()) return;
-          const audio = gemini ? fetchGeminiAudio(text) : null;
+          const audio = gemini ? getGeminiAudio(text) : null;
           chain = chain.then(async () => {
-            if (!alive()) return;
+            if (!alive() || failed) return;
             const buffer = await audio;
             if (!alive()) return;
             if (buffer) {
@@ -1056,6 +1091,8 @@
               });
               return;
             }
+            // Đã chọn AI đọc thì không tự đổi sang giọng thiết bị
+            if (gemini) { failed = true; showTtsError(); return; }
             const parts = mode === 'ai_read' ? splitMixedLangSegments(text) : [{ text, lang: uiLang === 'en' ? 'en-US' : 'vi-VN' }];
             for (const p of parts) if (alive()) await speakDevice(p.text, p.lang);
           });
@@ -1114,6 +1151,7 @@
       }
       activeTab = tab;
       stopSpeaking();
+      $('modeSelect').value = tab;
       $('tabNoteBtn').classList.toggle('active', tab === 'note');
       $('tabAskBtn').classList.toggle('active', tab === 'ask');
       $('tabChatBtn').classList.toggle('active', tab === 'chat');
@@ -1285,7 +1323,9 @@
       $('retryQueueBtn').textContent = t('retry');
       $('askScopeLabel').textContent = t('askScopeLabel');
       $('askInput').placeholder = t('askPlaceholder');
-      $('askSendBtn').textContent = t('askBtn');
+      $('askSendBtn').textContent = uiLang === 'en' ? 'Send' : 'Gửi';
+      $('askMicBtn').textContent = isAskRecording ? t('listening') : t('tabAsk');
+      [t('takeNotes'), t('tabAsk'), t('tabChat')].forEach((label, i) => { $('modeSelect').options[i].text = label; });
       $('askClearBtn').textContent = t('clear');
       $('answerTitle').textContent = t('answerTitle');
       $('speakToggleBtn').textContent = isSpeaking ? t('speakOff') : t('speakOn');
@@ -1486,6 +1526,8 @@
       return JSON.parse(text || '{}');
     }
 
+    let speakingItem = null;
+
     function renderChatLog() {
       const log = $('chatLog');
       log.innerHTML = '';
@@ -1502,8 +1544,9 @@
           readBtn.className = 'msg-mini-btn';
           readBtn.textContent = t('chatReadBtn');
           readBtn.onclick = () => {
-            if (isSpeaking) stopSpeaking();
-            else speakTextByMode(item.text, chatReadMode === 'text_only' ? 'read' : chatReadMode);
+            if (isSpeaking && speakingItem === item) return stopSpeaking();
+            speakTextByMode(item.text, chatReadMode === 'text_only' ? 'ai_read' : chatReadMode);
+            speakingItem = item;
           };
           actions.appendChild(readBtn);
           div.appendChild(actions);
@@ -1617,6 +1660,7 @@
       renderChatLog();
       const bubble = $('chatLog').lastElementChild;
       bubble.classList.add('draft');
+      speakingItem = item;
       const speaker = chatReadMode === 'text_only' ? null : createSpeaker(chatReadMode, resumeListening);
       let spoken = 0;
       // Gửi đi đọc: câu đầu gửi ngay, các câu sau gom lại để đỡ tốn hạn mức TTS
@@ -1628,7 +1672,7 @@
           const ends = [...rest.matchAll(/[.!?…](?=\s)|\n/g)].map(m => m.index + 1);
           if (!ends.length) return;
           cut = spoken ? ends[ends.length - 1] : ends[0];
-          if (spoken && ttsEngine() === 'gemini' && cut < 250) return;
+          if (spoken && ttsEngine() === 'gemini') return; // phần còn lại đọc một lần
         }
         speaker.push(rest.slice(0, cut));
         spoken += cut;
@@ -1979,25 +2023,31 @@
       const lang = pickSpeechLang();
       recognition = new SpeechRec();
       recognition.lang = lang;
-      recognition.interimResults = false;
+      recognition.interimResults = true;
       recognition.continuous = false;
 
       recognition.onstart = () => {
         isAskRecording = true;
         $('askMicBtn').classList.add('recording');
+        $('askMicBtn').textContent = t('listening');
         setAskStatus(`${t('sttListening')} (${lang})...`);
       };
       recognition.onresult = ev => {
-        const transcript = ev.results?.[0]?.[0]?.transcript || '';
-        $('askInput').value = transcript.trim();
-        if (transcript.trim()) askNotesAI();
+        const results = Array.from(ev.results);
+        const transcript = results.map(r => r[0].transcript).join('').trim();
+        const final = results.every(r => r.isFinal);
+        $('askInput').value = transcript;
+        $('askInput').classList.toggle('draft', !final);
+        if (final && transcript) askNotesAI();
       };
       recognition.onerror = ev => {
         setAskStatus(t('sttError') + ev.error, true);
       };
       recognition.onend = () => {
         isAskRecording = false;
+        $('askInput').classList.remove('draft');
         $('askMicBtn').classList.remove('recording');
+        $('askMicBtn').textContent = t('tabAsk');
       };
       recognition.start();
     }
@@ -2025,6 +2075,7 @@
       setStatus(rem.length ? `${rem.length}${t('queueRemaining')}` : t('queueFlushed'));
     }
 
+    $('modeSelect').addEventListener('change', e => switchTab(e.target.value));
     $('tabNoteBtn').addEventListener('click', () => switchTab('note'));
     $('tabAskBtn').addEventListener('click', () => switchTab('ask'));
     $('tabChatBtn').addEventListener('click', () => switchTab('chat'));
