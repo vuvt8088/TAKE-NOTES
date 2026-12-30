@@ -382,16 +382,14 @@
     .big-mic { min-height: 48px; font-size: 1.05rem; }
     #chatInput { order: -1; flex: 1 0 100% !important; }
     #chatVoiceBtn { flex: 1; }
+    .key-box summary { cursor: pointer; padding: 8px 0; }
+    .key-box .key-input { display: block; width: 100%; margin-top: 8px; }
   </style>
 </head>
 <body>
   <header>
     <div class="header-left">
-      <select id="modeSelect" class="mode-select" aria-label="Chức năng">
-        <option value="note">Ghi chú</option>
-        <option value="ask">Hỏi</option>
-        <option value="chat">Trò chuyện</option>
-      </select>
+      <button type="button" id="modeBtn" class="mode-select">Ghi chú ⇄</button>
       <span id="langBadge" class="badge">VI</span>
     </div>
     <div class="header-right">
@@ -550,10 +548,19 @@
         </a>
         <button type="button" id="toggleKeyVisBtn">Ẩn/Hiện</button>
       </div>
-      <label>
-        <span id="geminiKeyLabel">Gemini API Key</span>
-        <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
-      </label>
+      <details class="key-box">
+        <summary><span id="geminiKeyLabel">Gemini API Key</span> (tối đa 10)</summary>
+        <input id="geminiKeyInput" class="key-input" type="password" placeholder="API key 1" autocomplete="off" />
+        <input id="geminiKeyInput2" class="key-input" type="password" placeholder="API key 2" autocomplete="off" />
+        <input id="geminiKeyInput3" class="key-input" type="password" placeholder="API key 3" autocomplete="off" />
+        <input id="geminiKeyInput4" class="key-input" type="password" placeholder="API key 4" autocomplete="off" />
+        <input id="geminiKeyInput5" class="key-input" type="password" placeholder="API key 5" autocomplete="off" />
+        <input id="geminiKeyInput6" class="key-input" type="password" placeholder="API key 6" autocomplete="off" />
+        <input id="geminiKeyInput7" class="key-input" type="password" placeholder="API key 7" autocomplete="off" />
+        <input id="geminiKeyInput8" class="key-input" type="password" placeholder="API key 8" autocomplete="off" />
+        <input id="geminiKeyInput9" class="key-input" type="password" placeholder="API key 9" autocomplete="off" />
+        <input id="geminiKeyInput10" class="key-input" type="password" placeholder="API key 10" autocomplete="off" />
+      </details>
       <label>
         <span id="sheetUrlLabel">Link Google Sheet (Apps Script Web App URL)</span>
         <input id="sheetUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
@@ -995,45 +1002,75 @@
     const audioCache = new Map();
     let ttsError = '';
 
-    function showTtsError() {
-      const msg = `Giọng AI chưa đọc được (${ttsError}). Bấm Đọc để thử lại.`;
-      if (activeTab === 'chat') setChatStatus(msg, true);
-      else if (activeTab === 'ask') setAskStatus(msg, true);
-      else $('gearStatus').textContent = msg;
-    }
-
     async function getGeminiAudio(text) {
       const id = (localStorage.getItem('takenotes_tts_voice_v1') || 'Kore') + '|' + text;
       if (audioCache.has(id)) return audioCache.get(id);
       let buffer = await fetchGeminiAudio(text);
       if (!buffer) {
-        await new Promise(r => setTimeout(r, 1500));
-        buffer = await fetchGeminiAudio(text);
+        // Lỗi 429: thử model giọng AI còn lại; lỗi khác: thử lại model cũ
+        const limited = ttsError.includes('429');
+        if (!limited) await new Promise(r => setTimeout(r, 1500));
+        buffer = await fetchGeminiAudio(text, limited ? 'gemini-3.8-flash-tts' : undefined);
       }
       if (buffer) audioCache.set(id, buffer);
       if (audioCache.size > 30) audioCache.delete(audioCache.keys().next().value);
       return buffer;
     }
 
-    async function fetchGeminiAudio(text) {
+    const keyInputs = () => [...document.querySelectorAll('.key-input')];
+    function getApiKeys() {
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem('takenotes_gemini_keys_v1') || '[]'); } catch {}
+      if (!list.some(Boolean)) list = [localStorage.getItem(KEYS.geminiKey) || ''];
+      return list;
+    }
+    function saveApiKeys() {
+      const list = keyInputs().map(el => el.value.trim());
+      localStorage.setItem('takenotes_gemini_keys_v1', JSON.stringify(list));
+      localStorage.setItem(KEYS.geminiKey, list.find(Boolean) || '');
+    }
+
+    // Gọi Gemini; key hết lượt hoặc sai thì chuyển sang key kế tiếp (nhớ riêng theo từng model)
+    const keyIndex = {};
+    async function geminiFetch(url, options = {}) {
+      const keys = getApiKeys().filter(Boolean);
+      const u = new URL(url);
+      u.searchParams.delete('key');
+      const bucket = u.pathname + (String(options.body || '').match(/"model":"([^"]+)"/)?.[1] || '');
+      const start = keyIndex[bucket] || 0;
+      let res;
+      for (let i = 0; i < Math.max(keys.length, 1); i++) {
+        const n = (start + i) % Math.max(keys.length, 1);
+        res = await fetch(u, { ...options, headers: { ...options.headers, 'x-goog-api-key': keys[n] || '' } });
+        const badKey = res.status === 400 && /API key/i.test(await res.clone().text());
+        if (!badKey && ![401, 403, 429].includes(res.status)) { keyIndex[bucket] = n; break; }
+      }
+      return res;
+    }
+
+    const ttsPause = {}; // model giọng hết lượt ở mọi key: nghỉ 60 giây
+
+    async function fetchGeminiAudio(text, model = 'gemini-3.8-flash-lite-tts') {
       const key = (localStorage.getItem(KEYS.geminiKey) || '').trim();
       const ctx = getAudioCtx();
       if (!key || !ctx) { ttsError = 'thiếu API key hoặc máy không hỗ trợ'; return null; }
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 30000);
       try {
-        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        if (Date.now() < (ttsPause[model] || 0)) { ttsError = '429'; return null; }
+        const res = await geminiFetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
           method: 'POST',
           signal: abort.signal,
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({
-            model: 'gemini-3.8-flash-lite-tts',
+            model,
             input: [{ type: 'user_input', content: [{ type: 'text', text,
               annotations: [{ type: 'speech_metadata', style: 'warm, natural, conversational' }] }] }],
             response_format: { type: 'audio' },
             generation_config: { speech_config: [{ voice: localStorage.getItem('takenotes_tts_voice_v1') || 'Kore' }] }
           })
         });
+        if (res.status === 429) ttsPause[model] = Date.now() + 60000;
         if (!res.ok) { ttsError = res.status === 429 ? 'hết hạn mức Gemini, lỗi 429' : 'lỗi ' + res.status; return null; }
         const data = await res.json();
         const part = (data.steps || []).flatMap(x => x.content || []).filter(x => x.type === 'audio').pop();
@@ -1078,8 +1115,8 @@
           if (!text || !alive()) return;
           const audio = gemini ? getGeminiAudio(text) : null;
           chain = chain.then(async () => {
-            if (!alive() || failed) return;
-            const buffer = await audio;
+            if (!alive()) return;
+            const buffer = failed ? null : await audio;
             if (!alive()) return;
             if (buffer) {
               await new Promise(resolve => {
@@ -1091,9 +1128,8 @@
               });
               return;
             }
-            // Đã chọn AI đọc thì không tự đổi sang giọng thiết bị
-            if (gemini) { failed = true; showTtsError(); return; }
-            const parts = mode === 'ai_read' ? splitMixedLangSegments(text) : [{ text, lang: uiLang === 'en' ? 'en-US' : 'vi-VN' }];
+            if (gemini) failed = true; // từ đây đọc hết bằng giọng thiết bị
+            const parts = mode === 'ai_read' || gemini ? splitMixedLangSegments(text) : [{ text, lang: uiLang === 'en' ? 'en-US' : 'vi-VN' }];
             for (const p of parts) if (alive()) await speakDevice(p.text, p.lang);
           });
         },
@@ -1143,6 +1179,11 @@
       speakTextByMode($('answerText').textContent, ttsEngine() === 'gemini' ? 'ai_read' : 'read');
     }
 
+    const MODES = ['note', 'ask', 'chat'];
+    function setModeLabel() {
+      $('modeBtn').textContent = t({ note: 'takeNotes', ask: 'tabAsk', chat: 'tabChat' }[activeTab]) + ' ⇄';
+    }
+
     function switchTab(tab) {
       if (tab !== 'chat') {
         chatAutoLoop = false;
@@ -1151,7 +1192,7 @@
       }
       activeTab = tab;
       stopSpeaking();
-      $('modeSelect').value = tab;
+      setModeLabel();
       $('tabNoteBtn').classList.toggle('active', tab === 'note');
       $('tabAskBtn').classList.toggle('active', tab === 'ask');
       $('tabChatBtn').classList.toggle('active', tab === 'chat');
@@ -1325,7 +1366,7 @@
       $('askInput').placeholder = t('askPlaceholder');
       $('askSendBtn').textContent = uiLang === 'en' ? 'Send' : 'Gửi';
       $('askMicBtn').textContent = isAskRecording ? t('listening') : t('tabAsk');
-      [t('takeNotes'), t('tabAsk'), t('tabChat')].forEach((label, i) => { $('modeSelect').options[i].text = label; });
+      setModeLabel();
       $('askClearBtn').textContent = t('clear');
       $('answerTitle').textContent = t('answerTitle');
       $('speakToggleBtn').textContent = isSpeaking ? t('speakOff') : t('speakOn');
@@ -1425,7 +1466,7 @@
         }
       } catch {}
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      const res = await geminiFetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
       if (!res.ok) return [];
       const data = await res.json();
       const list = (data.models || [])
@@ -1468,7 +1509,7 @@
             body.generationConfig = { responseMimeType: 'application/json' };
           }
 
-          const res = await fetch(url, {
+          const res = await geminiFetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
@@ -1561,7 +1602,7 @@
       try {
         const cached = JSON.parse(localStorage.getItem('takenotes_fast_models_v1') || 'null');
         if (cached && Date.now() - cached.ts < 86400000) return cached.models;
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(key)}`);
+        const res = await geminiFetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(key)}`);
         if (!res.ok) return [];
         const ver = n => parseFloat(n.split('-')[1]);
         const models = ((await res.json()).models || [])
@@ -1579,7 +1620,7 @@
       for (const model of await getFastModels(key)) {
         const thinkingConfig = model.startsWith('gemini-2') ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
         for (const config of [{ thinkingConfig }, {}]) {
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`, {
+          const res = await geminiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: config })
@@ -2075,7 +2116,7 @@
       setStatus(rem.length ? `${rem.length}${t('queueRemaining')}` : t('queueFlushed'));
     }
 
-    $('modeSelect').addEventListener('change', e => switchTab(e.target.value));
+    $('modeBtn').addEventListener('click', () => switchTab(MODES[(MODES.indexOf(activeTab) + 1) % MODES.length]));
     $('tabNoteBtn').addEventListener('click', () => switchTab('note'));
     $('tabAskBtn').addEventListener('click', () => switchTab('ask'));
     $('tabChatBtn').addEventListener('click', () => switchTab('chat'));
@@ -2188,7 +2229,8 @@
     $('retryQueueBtn').addEventListener('click', flushQueue);
 
     $('openGearBtn').addEventListener('click', () => {
-      $('geminiKeyInput').value = localStorage.getItem(KEYS.geminiKey) || '';
+      const savedKeys = getApiKeys();
+      keyInputs().forEach((el, i) => { el.value = savedKeys[i] || ''; });
       $('sheetUrlInput').value = localStorage.getItem(KEYS.sheetUrl) || '';
       $('gearStatus').textContent = '';
       renderSkillList();
@@ -2198,8 +2240,7 @@
       if (e.target === $('gearModal')) $('gearModal').classList.remove('open');
     });
     $('toggleKeyVisBtn').addEventListener('click', () => {
-      const el = $('geminiKeyInput');
-      el.type = el.type === 'password' ? 'text' : 'password';
+      keyInputs().forEach(el => { el.type = el.type === 'password' ? 'text' : 'password'; });
     });
 
     document.querySelectorAll('#uiLangBar button[data-uilang]').forEach(btn => {
@@ -2235,7 +2276,7 @@
     });
 
     $('saveGearBtn').addEventListener('click', () => {
-      localStorage.setItem(KEYS.geminiKey, $('geminiKeyInput').value.trim());
+      saveApiKeys();
       localStorage.setItem(KEYS.sheetUrl, $('sheetUrlInput').value.trim());
       localStorage.removeItem(KEYS.modelCache);
       localStorage.removeItem(KEYS.activeModel);
@@ -2244,9 +2285,9 @@
     });
 
     $('testConnBtn').addEventListener('click', async () => {
-      const key = $('geminiKeyInput').value.trim();
+      saveApiKeys();
+      const key = localStorage.getItem(KEYS.geminiKey);
       const url = $('sheetUrlInput').value.trim();
-      localStorage.setItem(KEYS.geminiKey, key);
       localStorage.setItem(KEYS.sheetUrl, url);
       $('gearStatus').textContent = t('checking');
       try {
