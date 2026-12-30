@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TAKE NOTES</title>
+  <title>Trợ lý AI</title>
+  <meta name="application-name" content="Trợ lý AI" />
+  <meta name="apple-mobile-web-app-title" content="Trợ lý AI" />
   <script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=0FCSBGp7Nl-SbTlj-ckpPsU72cNgCiQRgnoiYX34VKlCDZyTXz4yBIifACixIDsMz8ZgEbYT2sg22RMoZ3Ahs96WMu_RyVnDgm3YigpICTCQ0giBXfpSAnz76uVpiV0nuFVV6fcAtvbvdCWX6Z1Hn9_HOSAioEHTBB4oQYHF_NkDvsB8zzQ_BSllGiUBZHZcfLl-Oj2PEb4DI5o3zAXEoTgKuyWuwjc-7Ka_UU54bAY7z5Wy88UhMN7F5RXhc1Mrw7_R2b6f0xxGMU7CrmZ3GzQy-oa2_KoUswxby9YBuPdo0KGxJXrnDcRlpfszYMYg" charset="UTF-8"></script><style>
     :root {
       --bg: #0f172a;
@@ -374,6 +376,7 @@
       color: var(--muted);
       white-space: pre-wrap;
     }
+    .msg.draft, textarea.draft, input.draft { font-style: italic; opacity: .65; }
   </style>
 </head>
 <body>
@@ -511,6 +514,12 @@
         <button id="aiToggleBtn" class="active">AI chỉnh câu: BẬT</button>
       </div>
 
+      <div class="section-title">Giọng đọc</div>
+      <div class="row">
+        <select id="ttsVoice" style="flex:1; min-width:160px; padding:8px 10px;"></select>
+        <button type="button" id="ttsTestBtn">Nghe thử</button>
+      </div>
+
       <div class="section-title" id="skillSectionTitle">SKILL Trò chuyện</div>
       <div class="row">
         <button type="button" id="chatSkillToggleBtn" class="active" style="padding:8px 12px; font-size:0.86rem;">SKILL trò chuyện: BẬT</button>
@@ -578,7 +587,7 @@
     const DEFAULT_CHAT_SKILL = {
       id: 'skill_chat_default',
       name: 'SKILL trò chuyện',
-      prompt: 'Trả lời ngắn gọn, đúng trọng tâm, không nói thừa hay lòng vòng. Dùng giọng văn nói tự nhiên, thể hiện đúng tâm trạng của cuộc thoại.',
+      prompt: 'Trả lời ngắn gọn, đúng trọng tâm, không lòng vòng. Câu đầu tiên trả lời thẳng và thật ngắn. Dùng giọng văn nói tự nhiên, thân thiện, đúng tâm trạng cuộc thoại. Viết văn bản thuần, không dùng dấu * hay định dạng Markdown.',
       builtin: true
     };
 
@@ -860,6 +869,8 @@
       sel.disabled = !chatSkillEnabled;
     }
 
+    let editingSkillId = null;
+
     function renderSkillList() {
       const wrap = $('skillList');
       const list = getSkills();
@@ -895,6 +906,21 @@
         head.appendChild(actions);
         actions.appendChild(useBtn);
 
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'msg-mini-btn';
+        editBtn.textContent = '✏️';
+        editBtn.title = uiLang === 'en' ? 'Edit' : 'Sửa';
+        editBtn.setAttribute('aria-label', editBtn.title);
+        editBtn.onclick = () => {
+          editingSkillId = s.id;
+          $('newSkillNameInput').value = s.name;
+          $('newSkillPromptInput').value = s.prompt;
+          $('addSkillBtn').textContent = uiLang === 'en' ? 'Save Skill' : 'Lưu Skill';
+          $('newSkillPromptInput').focus();
+        };
+        actions.appendChild(editBtn);
+
         if (!s.builtin) {
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
@@ -920,36 +946,140 @@
       });
     }
 
-    function stopSpeaking() {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      isSpeaking = false;
-      $('speakToggleBtn').textContent = t('speakOn');
-      $('speakToggleBtn').classList.remove('speaking');
+    let speakSession = 0, audioCtx = null, audioSource = null;
+    const GEMINI_VOICES = [['Kore','Nữ, rõ ràng'],['Aoede','Nữ, nhẹ nhàng'],['Sulafat','Nữ, ấm áp'],['Puck','Nam, tươi vui'],['Charon','Nam, trầm'],['Achird','Nam, thân thiện']];
+    const ttsEngine = () => chatReadMode === 'read' ? 'device' : 'gemini';
+
+    function cleanText(text) {
+      return String(text || '')
+        .replace(/```\w*\n?/g, '')
+        .replace(/(\d)\s*\*\s*(?=\d)/g, '$1 × ')
+        .replace(/^[ \t]*\*[ \t]+/gm, '- ')
+        .replace(/^#{1,6}[ \t]+/gm, '')
+        .replace(/\*+|`|__/g, '');
     }
 
-    function speakSegments(segments, onDone = null) {
-      if (!('speechSynthesis' in window) || !segments.length) {
-        if (onDone) onDone();
-        return;
-      }
-      stopSpeaking();
-      isSpeaking = true;
+    function getAudioCtx() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx && Ctx) audioCtx = new Ctx();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    // Trình duyệt chỉ cho phát âm thanh sau khi người dùng chạm vào trang
+    document.addEventListener('pointerdown', getAudioCtx);
 
-      let idx = 0;
-      const playNext = () => {
-        if (!isSpeaking || idx >= segments.length) {
-          stopSpeaking();
-          if (onDone) onDone();
-          return;
-        }
-        const seg = segments[idx++];
-        const utter = new SpeechSynthesisUtterance(seg.text);
-        utter.lang = seg.lang;
-        utter.onend = playNext;
-        utter.onerror = playNext;
+    function setSpeakButton(on) {
+      $('speakToggleBtn').textContent = t(on ? 'speakOff' : 'speakOn');
+      $('speakToggleBtn').classList.toggle('speaking', on);
+    }
+
+    function stopSpeaking() {
+      speakSession++;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (audioSource) { try { audioSource.stop(); } catch {} audioSource = null; }
+      isSpeaking = false;
+      setSpeakButton(false);
+    }
+
+    async function fetchGeminiAudio(text) {
+      const key = (localStorage.getItem(KEYS.geminiKey) || '').trim();
+      const ctx = getAudioCtx();
+      if (!key || !ctx) return null;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 12000);
+      try {
+        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+          method: 'POST',
+          signal: abort.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            model: 'gemini-3.8-flash-lite-tts',
+            input: [{ type: 'user_input', content: [{ type: 'text', text,
+              annotations: [{ type: 'speech_metadata', style: 'warm, natural, conversational' }] }] }],
+            response_format: { type: 'audio' },
+            generation_config: { speech_config: [{ voice: localStorage.getItem('takenotes_tts_voice_v1') || 'Kore' }] }
+          })
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const part = (data.steps || []).flatMap(x => x.content || []).filter(x => x.type === 'audio').pop();
+        const b64 = part?.data || data.output_audio?.data;
+        if (!b64) return null;
+        const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
+        return await ctx.decodeAudioData(bytes.buffer);
+      } catch { return null; }
+      finally { clearTimeout(timer); }
+    }
+
+    function speakDevice(text, lang) {
+      return new Promise(resolve => {
+        if (!('speechSynthesis' in window)) return resolve();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = lang;
+        const voices = window.speechSynthesis.getVoices();
+        const prefix = lang.slice(0, 2);
+        const same = voices.filter(v => v.lang.toLowerCase().startsWith(prefix));
+        const chosen = same.find(v => v.name === localStorage.getItem('takenotes_tts_device_voice_v1'))
+          || same.find(v => /natural|neural|premium|enhanced/i.test(v.name))
+          || same.find(v => /google|online/i.test(v.name)) || same[0];
+        if (chosen) utter.voice = chosen;
+        utter.onend = utter.onerror = () => resolve();
         window.speechSynthesis.speak(utter);
+      });
+    }
+
+    // Đọc theo hàng đợi: nhận từng đoạn ngay khi AI đang viết
+    function createSpeaker(mode, onDone) {
+      stopSpeaking();
+      const session = speakSession;
+      const alive = () => session === speakSession;
+      const gemini = mode === 'ai_read';
+      let chain = Promise.resolve();
+      isSpeaking = true;
+      setSpeakButton(true);
+      return {
+        push(raw) {
+          const text = cleanText(raw).trim();
+          if (!text || !alive()) return;
+          const audio = gemini ? fetchGeminiAudio(text) : null;
+          chain = chain.then(async () => {
+            if (!alive()) return;
+            const buffer = await audio;
+            if (!alive()) return;
+            if (buffer) {
+              await new Promise(resolve => {
+                audioSource = audioCtx.createBufferSource();
+                audioSource.buffer = buffer;
+                audioSource.connect(audioCtx.destination);
+                audioSource.onended = resolve;
+                audioSource.start();
+              });
+              return;
+            }
+            const parts = mode === 'ai_read' ? splitMixedLangSegments(text) : [{ text, lang: uiLang === 'en' ? 'en-US' : 'vi-VN' }];
+            for (const p of parts) if (alive()) await speakDevice(p.text, p.lang);
+          });
+        },
+        end() {
+          chain.then(() => {
+            if (!alive()) return;
+            isSpeaking = false;
+            setSpeakButton(false);
+            if (onDone) onDone();
+          });
+        }
       };
-      playNext();
+    }
+
+    function renderVoiceOptions() {
+      const gemini = ttsEngine() === 'gemini';
+      const prefix = uiLang === 'en' ? 'en' : 'vi';
+      const list = gemini ? GEMINI_VOICES.map(v => [v[0], `${v[0]} (${v[1]})`])
+        : [['', 'Tự chọn giọng tốt nhất'], ...(window.speechSynthesis?.getVoices() || [])
+            .filter(v => v.lang.toLowerCase().startsWith(prefix)).map(v => [v.name, v.name])];
+      $('ttsVoice').replaceChildren(...list.map(v => new Option(v[1], v[0])));
+      const saved = localStorage.getItem(gemini ? 'takenotes_tts_voice_v1' : 'takenotes_tts_device_voice_v1');
+      if (list.some(v => v[0] === saved)) $('ttsVoice').value = saved;
     }
 
     function splitMixedLangSegments(text) {
@@ -964,36 +1094,16 @@
     }
 
     function speakTextByMode(text, modeOverride = null, onDone = null) {
-      const clean = String(text || '').trim();
-      if (!clean) { if (onDone) onDone(); return; }
       const mode = modeOverride || chatReadMode;
-      if (mode === 'text_only') { if (onDone) onDone(); return; }
-      if (mode === 'ai_read') {
-        speakSegments(splitMixedLangSegments(clean), onDone);
-        return;
-      }
-      speakSegments([{ text: clean, lang: uiLang === 'en' ? 'en-US' : 'vi-VN' }], onDone);
+      if (!String(text || '').trim() || mode === 'text_only') { if (onDone) onDone(); return; }
+      const speaker = createSpeaker(mode, onDone);
+      speaker.push(text);
+      speaker.end();
     }
 
     function toggleSpeak() {
-      if (!('speechSynthesis' in window)) return;
-      if (isSpeaking) {
-        stopSpeaking();
-        return;
-      }
-      const text = $('answerText').textContent.trim();
-      if (!text) return;
-      stopSpeaking();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = uiLang === 'en' ? 'en-US' : 'vi-VN';
-      utter.onstart = () => {
-        isSpeaking = true;
-        $('speakToggleBtn').textContent = t('speakOff');
-        $('speakToggleBtn').classList.add('speaking');
-      };
-      utter.onend = stopSpeaking;
-      utter.onerror = stopSpeaking;
-      window.speechSynthesis.speak(utter);
+      if (isSpeaking) return stopSpeaking();
+      speakTextByMode($('answerText').textContent, ttsEngine() === 'gemini' ? 'ai_read' : 'read');
     }
 
     function switchTab(tab) {
@@ -1200,7 +1310,8 @@
       $('chatSkillToggleBtn').classList.toggle('active', chatSkillEnabled);
 
       $('skillSectionTitle').textContent = t('skillSectionTitle');
-      $('addSkillBtn').textContent = t('createSkillBtn');
+      $('addSkillBtn').textContent = editingSkillId ? (uiLang === 'en' ? 'Save Skill' : 'Lưu Skill') : t('createSkillBtn');
+      renderVoiceOptions();
       $('newSkillNameInput').placeholder = t('skillNamePlaceholder');
       $('newSkillPromptInput').placeholder = t('skillPromptPlaceholder');
 
@@ -1402,6 +1513,60 @@
       log.scrollTop = log.scrollHeight;
     }
 
+    // Trò chuyện: ưu tiên model Flash-Lite và nhận chữ theo dòng (streaming)
+    async function getFastModels(key) {
+      try {
+        const cached = JSON.parse(localStorage.getItem('takenotes_fast_models_v1') || 'null');
+        if (cached && Date.now() - cached.ts < 86400000) return cached.models;
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(key)}`);
+        if (!res.ok) return [];
+        const ver = n => parseFloat(n.split('-')[1]);
+        const models = ((await res.json()).models || [])
+          .map(m => String(m.name).replace('models/', ''))
+          .filter(n => /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(n))
+          .sort((x, y) => (y.includes('lite') - x.includes('lite')) || ver(y) - ver(x))
+          .slice(0, 3);
+        localStorage.setItem('takenotes_fast_models_v1', JSON.stringify({ ts: Date.now(), models }));
+        return models;
+      } catch { return []; }
+    }
+
+    async function streamChat(prompt, onText) {
+      const key = (localStorage.getItem(KEYS.geminiKey) || '').trim();
+      for (const model of await getFastModels(key)) {
+        const thinkingConfig = model.startsWith('gemini-2') ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
+        for (const config of [{ thinkingConfig }, {}]) {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: config })
+          });
+          if (res.status === 400) continue;
+          if (!res.ok) break;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let pending = '', full = '';
+          for (;;) {
+            const { value, done } = await reader.read();
+            pending += done ? '\n' : decoder.decode(value, { stream: true });
+            const lines = pending.split('\n');
+            pending = lines.pop();
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              const parts = JSON.parse(line.slice(5)).candidates?.[0]?.content?.parts || [];
+              full += parts.filter(p => !p.thought).map(p => p.text || '').join('');
+              onText(full);
+            }
+            if (done) break;
+          }
+          return { text: full, model };
+        }
+      }
+      const text = await generateGeminiText(prompt, false);
+      onText(text);
+      return { text, model: localStorage.getItem(KEYS.activeModel) || '' };
+    }
+
     async function sendChatMessage(rawText) {
       const raw = String(rawText || '').trim();
       const text = chatInputMode === 'manual' ? raw : raw.replace(DONE_REGEX, '').trim();
@@ -1429,6 +1594,7 @@
 
       const prompt = [
         styleRule,
+        'Viết văn bản thuần: không dùng dấu *, dấu # hay định dạng Markdown.',
         'Cho phép dùng song ngữ Việt/Anh tự nhiên nếu phù hợp nội dung.',
         '',
         recentTurns,
@@ -1446,20 +1612,47 @@
         }
       };
 
-      try {
-        const reply = (await generateGeminiText(prompt, false)).trim();
-        chatHistory.push({ role: 'ai', text: reply });
-        renderChatLog();
-        const usedModel = localStorage.getItem(KEYS.activeModel) || '';
-        setChatStatus(`OK${usedModel ? ' · ' + usedModel : ''}`);
-        if (chatReadMode !== 'text_only') {
-          speakTextByMode(reply, chatReadMode, resumeListening);
-        } else {
-          resumeListening();
+      const item = { role: 'ai', text: '…' };
+      chatHistory.push(item);
+      renderChatLog();
+      const bubble = $('chatLog').lastElementChild;
+      bubble.classList.add('draft');
+      const speaker = chatReadMode === 'text_only' ? null : createSpeaker(chatReadMode, resumeListening);
+      let spoken = 0;
+      // Gửi đi đọc: câu đầu gửi ngay, các câu sau gom lại để đỡ tốn hạn mức TTS
+      const feed = (full, final) => {
+        if (!speaker) return;
+        const rest = full.slice(spoken);
+        let cut = rest.length;
+        if (!final) {
+          const ends = [...rest.matchAll(/[.!?…](?=\s)|\n/g)].map(m => m.index + 1);
+          if (!ends.length) return;
+          cut = spoken ? ends[ends.length - 1] : ends[0];
+          if (spoken && ttsEngine() === 'gemini' && cut < 250) return;
         }
+        speaker.push(rest.slice(0, cut));
+        spoken += cut;
+      };
+
+      try {
+        const out = await streamChat(prompt, full => {
+          item.text = cleanText(full);
+          bubble.firstChild.textContent = item.text;
+          $('chatLog').scrollTop = $('chatLog').scrollHeight;
+          feed(full, false);
+        });
+        item.text = cleanText(out.text).trim();
+        renderChatLog();
+        setChatStatus(`OK${out.model ? ' · ' + out.model : ''}`);
+        feed(out.text, true);
+        if (speaker) speaker.end();
+        else resumeListening();
       } catch (err) {
+        if (item.text === '…') chatHistory.splice(chatHistory.indexOf(item), 1);
+        renderChatLog();
         setChatStatus(t('aiError') + err.message, true);
-        resumeListening();
+        if (speaker) speaker.end();
+        else resumeListening();
       }
     }
 
@@ -1501,7 +1694,7 @@
         ].join('\n');
 
         const reply = await generateGeminiText(prompt, false);
-        $('answerText').textContent = reply.trim();
+        $('answerText').textContent = cleanText(reply).trim();
         const usedModel = localStorage.getItem(KEYS.activeModel) || '';
         setAskStatus(`OK (${sData.sheets.length} sheet${usedModel ? ' · ' + usedModel : ''}).`);
       } catch (err) {
@@ -1607,6 +1800,9 @@
     }
 
     function stopMic() {
+      showDraft('');
+      $('chatInput').classList.remove('draft');
+      $('noteEditor').classList.remove('draft');
       if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
       if (chatSilenceTimer) { clearTimeout(chatSilenceTimer); chatSilenceTimer = null; }
       if (recognition && (isRecording || isChatRecording)) { try { recognition.stop(); } catch {} }
@@ -1616,6 +1812,20 @@
       $('takeNotesBtn').classList.remove('recording');
       $('chatVoiceBtn').textContent = t('chatBtn');
       $('chatVoiceBtn').classList.remove('recording');
+    }
+
+    function showDraft(text) {
+      const log = $('chatLog');
+      let div = $('chatDraft');
+      if (!text) { if (div) div.remove(); return; }
+      if (!div) {
+        div = document.createElement('div');
+        div.id = 'chatDraft';
+        div.className = 'msg user draft';
+        log.appendChild(div);
+      }
+      div.textContent = text;
+      log.scrollTop = log.scrollHeight;
     }
 
     function startMic() {
@@ -1648,6 +1858,7 @@
           else interim += tStr;
         }
         $('noteEditor').value = (finalText + interim).trim();
+        $('noteEditor').classList.toggle('draft', Boolean(interim));
         if (silenceTimer) clearTimeout(silenceTimer);
         silenceTimer = setTimeout(() => {
           const done = (finalText || interim || $('noteEditor').value).trim();
@@ -1709,6 +1920,8 @@
 
         const combined = (chatFinalBuffer + (interim ? ' ' + interim.trim() : '')).trim();
         $('chatInput').value = combined;
+        $('chatInput').classList.add('draft');
+        showDraft(combined);
 
         if (chatSilenceTimer) { clearTimeout(chatSilenceTimer); chatSilenceTimer = null; }
 
@@ -1858,6 +2071,11 @@
       localStorage.setItem(KEYS.chatActiveSkillId, e.target.value);
       renderSkillList();
     });
+    $('ttsVoice').addEventListener('change', e => {
+      localStorage.setItem(ttsEngine() === 'gemini' ? 'takenotes_tts_voice_v1' : 'takenotes_tts_device_voice_v1', e.target.value);
+    });
+    $('ttsTestBtn').addEventListener('click', () => speakTextByMode('Xin chào, mình là Trợ lý AI. Mình có thể giúp gì cho bạn?', ttsEngine() === 'gemini' ? 'ai_read' : 'read'));
+    if ('speechSynthesis' in window) window.speechSynthesis.addEventListener?.('voiceschanged', renderVoiceOptions);
 
     $('addSkillBtn').addEventListener('click', () => {
       const name = $('newSkillNameInput').value.trim();
@@ -1867,8 +2085,12 @@
         return;
       }
       const list = getSkills();
-      const id = 'skill_' + Date.now();
-      list.push({ id, name, prompt, builtin: false });
+      const old = list.find(x => x.id === editingSkillId);
+      const id = old ? old.id : 'skill_' + Date.now();
+      if (old) Object.assign(old, { name, prompt });
+      else list.push({ id, name, prompt, builtin: false });
+      editingSkillId = null;
+      $('addSkillBtn').textContent = t('createSkillBtn');
       localStorage.setItem(KEYS.chatActiveSkillId, id);
       $('newSkillNameInput').value = '';
       $('newSkillPromptInput').value = '';
